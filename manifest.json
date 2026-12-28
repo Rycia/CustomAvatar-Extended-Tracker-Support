@@ -1,0 +1,18 @@
+{
+  "id": "CustomAvatarExtendedTrackerSupport",
+  "name": "CustomAvatar Extended Tracker Support",
+  "version": "0.1.0",
+  "gameVersion": "1.43.0",
+  "author": "Rycia",
+  "description": "Use any combination of OpenXR elbow, knee and chest trackers on a compatible Custom Avatars rig. Uses the existing calibration workflow.",
+  "dependsOn": {
+    "BSIPA": "^4.3.0",
+    "CustomAvatar": "^5.4.13",
+    "OpenXRTrackerProfiles": "^1.0.0",
+    "FinalIK": "^1.9.0"
+  },
+  "links": {
+    "project-source": "https://github.com/Rycia/CustomAvatar-Extended-Tracker-Support",
+    "project-home": "https://github.com/Rycia/CustomAvatar-Extended-Tracker-Support"
+  }
+}
