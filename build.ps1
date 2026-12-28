@@ -1,6 +1,12 @@
 param([Parameter(Mandatory)][string]$GamePath)
 $ErrorActionPreference = 'Stop'
 $manifest = Get-Content "$PSScriptRoot/manifest.json" -Raw | ConvertFrom-Json
+# BSIPA uses numeric components, so January 5 is 105, not 0105.
+if ($manifest.version -notmatch '^([1-9][0-9]{3})\.([1-9][0-9]{2,3})\.([1-9][0-9]*)$') {
+    throw 'Expected BSIPA version YYYY.MDD.build or YYYY.MMDD.build'
+}
+$date = [datetime]::ParseExact($Matches[1] + $Matches[2].PadLeft(4, '0'), 'yyyyMMdd', [cultureinfo]::InvariantCulture)
+$releaseVersion = $date.ToString('yyyy.MM.dd', [cultureinfo]::InvariantCulture) + '.' + $Matches[3]
 $id = $manifest.id
 $managed = Join-Path $GamePath 'Beat Saber_Data/Managed'
 $refs = 'mscorlib','System','System.Core','netstandard','IPA.Loader','UnityEngine','UnityEngine.CoreModule','Unity.InputSystem','System.Runtime' |
@@ -15,7 +21,7 @@ $dll = "$dist/Plugins/$id.dll"
 & dotnet $csc /nologo /target:library /nostdlib /optimize /deterministic "/out:$dll" "/resource:$PSScriptRoot/manifest.json,Rycia.ExtendedTracking.manifest.json" @refs "$PSScriptRoot/src/ExtraGoals.cs" "$PSScriptRoot/src/Plugin.cs"
 if ($LASTEXITCODE) { throw 'Compilation failed' }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-$zip = "$dist/$id-$($manifest.version)-bs$($manifest.gameVersion).zip"
+$zip = "$dist/$id-$releaseVersion-bs$($manifest.gameVersion).zip"
 $stream = [IO.File]::Create($zip)
 try {
     $archive = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Create)

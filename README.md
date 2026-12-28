@@ -72,6 +72,18 @@ With a .NET SDK and PowerShell 7 installed, run this from a checkout with access
 
 The script reads the instance's managed references and FinalIK, then writes the DLL and release ZIP under `dist/`. It does not install anything. For the solver checks, place `src/ExtraGoals.cs` and `tests/RoleTests.cs` in a Unity 2021.3 editor test project with FinalIK installed and run `-executeMethod RoleTests.Run` in batch mode.
 
+## Release numbering
+
+GitHub tags and ZIP filenames use `YYYY.MM.DD.build`. Start at build 1 each day and increment it for every additional release that day. Use the same date and build for the three-part BSIPA version in `manifest.json`, combining the month and two-digit day into a single number without leading zeros.
+
+| GitHub tag | BSIPA manifest |
+| --- | --- |
+| `2026.12.28.1` | `2026.1228.1` |
+| `2026.12.28.2` | `2026.1228.2` |
+| `2027.01.05.1` | `2027.105.1` |
+
+The build script validates the date and derives the ZIP version from the manifest. Tag the release commit with the four-part version shown in the ZIP filename.
+
 ## Credits
 
 Built by [Rycia](https://github.com/Rycia) for the PC Beat Saber community. Thanks to the maintainers of Custom Avatars, OpenXR Tracker Profiles, BSIPA, SlimeVR and BSManager. This is an independent extension. The [MIT license](LICENSE) covers this project's code. Game files, avatars, and third-party libraries are excluded.
