@@ -12,7 +12,7 @@ $csc = Join-Path $Matches[2] "$($Matches[1])/Roslyn/bincore/csc.dll"
 $dist = "$PSScriptRoot/dist"
 New-Item -ItemType Directory "$dist/Plugins" -Force | Out-Null
 $dll = "$dist/Plugins/$id.dll"
-& dotnet $csc /nologo /target:library /nostdlib /optimize /deterministic "/out:$dll" "/resource:$PSScriptRoot/manifest.json,$id.manifest.json" @refs "$PSScriptRoot/src/ExtraGoals.cs" "$PSScriptRoot/src/Plugin.cs"
+& dotnet $csc /nologo /target:library /nostdlib /optimize /deterministic "/out:$dll" "/resource:$PSScriptRoot/manifest.json,Rycia.ExtendedTracking.manifest.json" @refs "$PSScriptRoot/src/ExtraGoals.cs" "$PSScriptRoot/src/Plugin.cs"
 if ($LASTEXITCODE) { throw 'Compilation failed' }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip = "$dist/$id-$($manifest.version)-bs$($manifest.gameVersion).zip"
