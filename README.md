@@ -5,7 +5,7 @@
 ![Custom Avatars](https://img.shields.io/badge/Custom_Avatars-5.4.13-7046ab)
 [![License](https://img.shields.io/badge/license-MIT-444)](LICENSE)
 
-Give your Beat Saber avatar more of your real movement. Guide its elbows and knees with tracker positions and turn its chest with your torso. Use whichever extra trackers you have, from one to all five.
+Give your Beat Saber avatar more of your real movement. Guide its elbows and knees with tracker positions and turn its chest with your torso. Shoulders can follow real trackers or move with your reach. Every body tracker is optional.
 
 **[Download the mod](https://github.com/Rycia/CustomAvatar-Extended-Tracker-Support/releases/latest)** · [Install with BSManager](#install-with-bsmanager) · [Calibration](#calibration) · [Report a problem](https://github.com/Rycia/CustomAvatar-Extended-Tracker-Support/issues/new)
 
@@ -17,14 +17,15 @@ With a headset, two controllers, waist and both feet as the usual six points, th
 
 | Points | Extra roles | What changes |
 | --- | --- | --- |
-| 6 | None | Custom Avatars keeps its normal goals |
+| 6 | None | Waist and feet anchor the lower body |
 | 7 | Chest | Your torso can turn independently of your head |
 | 8 | Both elbows | Your arm bend follows your elbows |
 | 9 | Chest and both knees | Torso direction and knee bend follow your movement |
 | 10 | Both elbows and both knees | All four limb bends follow your movement |
-| 11 | Chest, both elbows and both knees | All five extra inputs are active |
+| 11 | Chest, both elbows and both knees | Both arms, legs and torso are tracked |
+| 13 | Chest, paired elbows, knees and ankles | Ten body roles plus headset and controllers. Lower legs and feet can rotate independently |
 
-Each side works independently. A single left elbow tracker can be your seventh point. The plugin never fills a missing role with a different tracker. If a signal drops, the affected goal fades back to the avatar's previous setting.
+Each side works independently. A single left elbow tracker can be your seventh point. On an avatar with no upper chest bone, an upper chest signal can guide the chest. A spine input is separate.
 
 ## Install with BSManager
 
@@ -37,28 +38,39 @@ The ZIP is for manual import. Availability in a mod manager's searchable catalog
 
 ## Calibration
 
-**Use the existing Custom Avatars Calibrate button.** There is no second menu or extra key to press.
+Open **Avatars → Tracking** on the left. The central mirror stays visible. The preview hides the standard calibration controls after its panel loads.
 
-1. In your tracking software, enable only the roles you use. For SlimeVR, check SteamVR tracker sharing, then confirm the matching roles under SteamVR's **Manage Trackers**. Use SteamVR as the active OpenXR runtime for this setup.
-2. Perform your usual tracker reset. Select your avatar and calibrate normally in Custom Avatars.
-3. Face forward with your torso and head aligned as tracking starts or resumes. This is the neutral reference for chest rotation. If it looks off, repeat the normal calibration in that pose.
+1. Assign roles and reset your tracker software. An avatar without an extension profile starts with head and hands. Select **Calibrate** even for arms and height alone.
+2. Stand upright with feet slightly apart. Extend your arms sideways in a T-pose, palms down. Face any direction. The gold reference follows your head position and yaw. The mod reads arm height and leg landmarks from the avatar prefab when available, so crouching while the avatar loads does not change the T-pose. Cyan shows the sensors.
+3. The default timer gives you five seconds. For **One-hand trigger**, release the menu click and then squeeze a grip or trigger on either hand. Each control arms independently on release. **Two-hand trigger** accepts any simultaneous grip or trigger combination across both hands. Hold still for a little over half a second after starting capture.
+4. Check the live joint markers with a squat, knee lift and overhead reach. Use **Full body tracking** to switch to head and hands without losing the profile.
 
-Custom Avatars owns the tracking space, avatar scale, and standard calibration. The extension releases its goals while Custom Avatars pauses IK, then reads the calibrated tracking space when IK resumes. Elbows and knees use positions directly. Only a tracked chest with valid rotation and a chest bone gets a neutral direction. That reference is temporary and is sampled again when the avatar is reattached.
+The pose measures eye height and controller span. With a calibrated waist tracker, pelvis rotation follows that tracker in the avatar’s own bone axes. With two level feet it estimates floor height assuming ankle sensors 8 cm above the floor. Adjust eye height, each arm's length symmetrically and leg length in centimetres. Lengthening the legs moves the pelvis up by the same amount while holding the spine in place. Arm reach can extend each calibrated segment to 120%. Beyond that limit the controller can move ahead of the avatar’s hand. The grip follows Beat Saber’s adjusted controller view anchor and uses the handle mesh center when available. The mod applies the avatar’s scaled wrist offset at the grip center. Without an authored offset, it uses the base of the middle finger when available and otherwise the wrist. Hand rotation follows the full Custom Avatars controller target, including extreme tilts. On readable meshes with a direct forearm-to-hand chain, the mod spreads wrist twist along the forearm on a temporary mesh copy. Other rigs retain the single-bone fallback with up to 80° of forearm roll when bind poses are available. The hand retains the full controller rotation. Near full extension, a calibrated elbow tracker can guide upper-arm rotation when the elbow position alone is ambiguous. Knee direction follows the full calibrated waist orientation, including when reclining. A bent knee gives priority to the calibrated tracker position as it moves in or out. Near extension the solver blends in tracker rotation. On rigs with leg bind poses, the thigh and shin share a knee hinge even when the legs cross. Tracked feet keep their calibrated rotation through weight shifts. On rigs with toe bones directly attached to the feet, tracked feet also preserve the avatar’s original local toe angle. Only untracked feet fade toward the shin-relative rest pose above 80°. The head follows the headset rotation in the avatar's bone axes while retaining the solved position. When you recline, the chest can correct lateral belt tilt independently of either leg. The correction fades out on your side and while standing. With straight legs, a lateral tracker movement can add up to 3.5% to the leg chain to allow bending while keeping the ankle planted.
+
+Settings and per-avatar poses live in `UserData/ExtendedTrackers.json`. Calibration also updates Custom Avatars’ automatic offsets and player eye height. Manual records are retained. **Reset** clears the current extension profile. Recalibrate after moving straps or changing assignments.
+
+### Tracker assignment
+
+Leave **Automatic** for normal setups. Under **Tracker assignment**, select a body joint, browse with **Previous** or **Next**, then choose **Assign**. For example, map the Camera slot to UpperChest. **Automatic** restores the default for that joint. Recalibrate after a change. An explicit source takes precedence over its default destination.
+
+- The installed OpenXR Tracker Profiles 1.0.0 advertises waist, chest, paired feet, knees, elbows, shoulders, camera and keyboard. Other source labels work only when exposed. The mod leaves the HMD and controllers in charge of head and hand targets.
+- The Windows SteamVR fallback reads generic trackers by serial from the installed SteamVR runtime when available. Browse sources to request device discovery, then cycle again after a few seconds. Serial mappings are local. Remove serials before sharing settings.
+- The fallback expects SteamVR in the standard Steam installation under Program Files (x86), a running VR server and an available OpenVR background interface. It skips initialization if another component already loaded openvr_api.dll. Live SlimeVR emulation-on and emulation-off trials are still needed.
+- When the SlimeVR desktop app is running and body tracking is on, the mod can read the local SolarXR feed at `ws://127.0.0.1:21110/`. It pairs each connected lower-leg IMU with SlimeVR's estimated ankle joint. The cyan ankle point is the computed joint location, not the position of the strap. Each foot can use its physical sensor's adjusted rotation before virtual foot planting. SteamVR or OpenXR continues to provide the standard foot role. Recalibrate once with these sensors awake after upgrading.
+- SlimeVR's local feed supplements the two ankles and physical foot rotations only. Other roles need an exported tracker. A lost feed falls back to the standard roles. SteamVR bindings and SlimeVR settings are left alone.
 
 ## Compatibility and limits
 
 - Requires a Custom Avatars VRIK rig with the relevant bones. A missing chest bone skips chest control without disabling the limbs. Static avatars and rigs without AvatarIK cannot use these goals.
-- Elbows and knees guide the direction of the joint bend. Bone lengths and the other IK targets still constrain the final pose. Chest tracking controls facing direction, without independent torso translation or roll.
+- Elbows and knees guide the direction of the joint bend. Bone lengths and the other IK targets still constrain the final pose. The torso uses bounded pitch and yaw with a roll offset. Shoulder sensors guide the corresponding clavicle when available. The shoulder motion slider defaults to 25%. Set it to zero to turn off the extra shoulder movement.
 - Uses OpenXR tracker roles exposed through OpenXR Tracker Profiles. A stream that only sends OSC or VMC data needs a separate way to expose those devices to OpenXR.
-- This is an early release for Beat Saber 1.43.0. Unity solver tests covered all 32 role combinations, loss of tracking, restoration of existing goals, and a rig without a chest reference. Motion tests exercised two full-body rigs. The public build still needs in-headset validation.
+- This preview targets Beat Saber 1.43.0. Simulated device and motion tests do not verify live SteamVR, avatar fit, timing or menu layout.
 
 ## Troubleshooting
 
-Search your instance's `Logs/_latest.log` for `[ExtendedTrackers]`. **Attached to** identifies the avatar. **Active extra roles** lists the inputs currently accepted by the plugin. The list updates on changes. For a ten-point setup without chest, expect `LeftElbow, RightElbow, LeftKnee, RightKnee`.
+Search the instance log for `[ExtendedTrackers]`. Check for `Attached to`, `Full Body Tracking tab ready` and `Tracked roles`. **Not bound** means the sensor is visible but the base solver target is missing.
 
-- **No attachment** — Check that Custom Avatars has loaded a full-body avatar, calibration has finished, and BSIPA loaded the extension.
-- **Missing role** — Check tracker assignment, tracking status, and the corresponding avatar bone. Restart the game after changing SteamVR assignments.
-- **Unexpected role** — Check virtual trackers published by your driver. The plugin can only see what OpenXR reports as assigned and tracked.
+Powering trackers on and off while playing depends on the XR runtime exposing device changes. A calibration interrupted by lost tracking times out after ten seconds and leaves the prior pose intact.
 
 For [bug reports](https://github.com/Rycia/CustomAvatar-Extended-Tracker-Support/issues/new), include game and mod versions, tracker software, expected roles, and the relevant log lines. Remove personal information before posting.
 
@@ -70,7 +82,7 @@ With a .NET SDK and PowerShell 7 installed, run this from a checkout with access
 ./build.ps1 -GamePath 'D:\Games\Beat Saber'
 ```
 
-The script reads the instance's managed references and FinalIK, then writes the DLL and release ZIP under `dist/`. It does not install anything. For the solver checks, place `src/ExtraGoals.cs` and `tests/RoleTests.cs` in a Unity 2021.3 editor test project with FinalIK installed and run `-executeMethod RoleTests.Run` in batch mode.
+The script reads the instance's managed references and FinalIK, then writes the DLL and release ZIP under `dist/`. It does not install anything. For the solver checks, place `src/LimbMath.cs`, `src/ExtraGoals.cs`, `src/Calibration.cs`, `tests/CalibrationTests.cs` and `tests/RoleTests.cs` in a Unity 2021.3 editor test project with FinalIK installed and run `-executeMethod RoleTests.Run` and `-executeMethod CalibrationTests.Run` in separate batch runs.
 
 ## Release numbering
 
@@ -82,7 +94,9 @@ GitHub tags and ZIP filenames use `YYYY.MM.DD.build`. Start at build 1 each day 
 | `2026.12.28.2` | `2026.1228.2` |
 | `2027.01.05.1` | `2027.105.1` |
 
-The build script validates the date and derives the ZIP version from the manifest. Tag the release commit with the four-part version shown in the ZIP filename.
+Edit only `manifest.json` to set the version. Use that same three-part version on BeatMods. The build generates the DLL's file and product versions from it. The CLR adds a zero revision, so `2026.1228.4` appears as `2026.1228.4.0` in the assembly identity. Tag the release commit with the four-part date shown in the ZIP filename, such as `2026.12.28.4`.
+
+The [BeatMods submission guidelines](https://github.com/Saeraphinx/BadModelSaber/blob/main/mod-approval-guidelines.md) restrict ZIP contents. This project's ZIP contains only `Plugins/CustomAvatarExtendedTrackerSupport.dll`. The DLL embeds the MIT license, BSIPA manifest and menu. Each build checks the DLL versions, ZIP contents and packaged DLL hash before replacing the outputs in `dist/`.
 
 ## Credits
 

@@ -1,0 +1,50 @@
+<settings-container size-delta-x="-20" anchored-position-x="4" size-delta-y="-12" anchored-position-y="-5">
+  <text text="Full Body Tracking" font-size="5" color="#65E5DE" align="Center" size-delta-y="8" />
+  <toggle-setting text="Full body tracking" value="Master" apply-on-change="true" />
+  <dropdown-list-setting text="Start with" value="Style" options="Styles" apply-on-change="true" />
+  <text text="~Message" font-size="3.4" align="Center" size-delta-y="11" />
+  <horizontal child-expand-width="true" child-control-width="true" pad-top="1" pad-bottom="1">
+    <button text="Calibrate" on-click="Begin" />
+    <button text="Cancel" on-click="Cancel" />
+    <button text="Reset" on-click="ResetPose" hover-hint="Use uncalibrated tracking for this avatar. Saved Custom Avatars data is retained." />
+  </horizontal>
+  <text text="~Status" font-size="3.2" align="Left" size-delta-y="50" />
+  <text text="Cyan = tracker     Gold = joint" font-size="3" color="#C6D6E5" align="Center" size-delta-y="6" />
+  <text text="Proportions" font-size="4" color="#65E5DE" size-delta-y="7" />
+  <increment-setting text="Eye height trim (cm)" value="HeightCm" min="-20" max="20" increment="0.5" apply-on-change="true" />
+  <increment-setting text="Arm length (cm)" value="ArmCm" min="-15" max="15" increment="0.5" apply-on-change="true" />
+  <increment-setting text="Legs / inverse torso (cm)" value="LegCm" min="-15" max="15" increment="0.5" apply-on-change="true" />
+  <slider-setting text="Shoulder motion (%)" value="ShoulderStrength" min="0" max="100" increment="1" show-buttons="true" apply-on-change="true" />
+  <toggle-setting text="Mirror points" value="Markers" apply-on-change="true" />
+  <toggle-setting text="Extra tracking" value="Enabled" apply-on-change="true" />
+  <toggle-setting text="Adaptive smoothing" value="Adaptive" apply-on-change="true" />
+  <increment-setting text="Arms strength (%)" value="Arms" apply-on-change="true" min="0" max="100" increment="5" />
+  <increment-setting text="Legs strength (%)" value="Legs" apply-on-change="true" min="0" max="100" increment="5" />
+  <increment-setting text="Torso strength (%)" value="Torso" apply-on-change="true" min="0" max="100" increment="5" />
+  <text text="Tracker assignment" font-size="4" color="#65E5DE" size-delta-y="8" />
+  <dropdown-list-setting text="Body joint" value="Destination" options="Destinations" apply-on-change="true" />
+  <text text="~Choice" font-size="3.5" align="Center" size-delta-y="9" />
+  <horizontal child-expand-width="true" child-control-width="true">
+    <button text="Previous" on-click="PrevSource" />
+    <button text="Next" on-click="NextSource" />
+  </horizontal>
+  <horizontal child-expand-width="true" child-control-width="true">
+    <button text="Assign" on-click="UseSource" />
+    <button text="Automatic" on-click="AutoSource" />
+  </horizontal>
+  <text text="Use assigned roles" font-size="4" color="#65E5DE" size-delta-y="8" />
+  <toggle-setting text="Left elbow" value="Role0" apply-on-change="true" />
+  <toggle-setting text="Right elbow" value="Role1" apply-on-change="true" />
+  <toggle-setting text="Left knee" value="Role2" apply-on-change="true" />
+  <toggle-setting text="Right knee" value="Role3" apply-on-change="true" />
+  <toggle-setting text="Spine" value="Role11" apply-on-change="true" />
+  <toggle-setting text="Upper chest" value="Role12" apply-on-change="true" />
+  <toggle-setting text="Chest" value="Role4" apply-on-change="true" />
+  <toggle-setting text="Left shoulder" value="Role5" apply-on-change="true" />
+  <toggle-setting text="Right shoulder" value="Role6" apply-on-change="true" />
+  <toggle-setting text="Waist" value="Role7" apply-on-change="true" />
+  <toggle-setting text="Left foot" value="Role8" apply-on-change="true" />
+  <toggle-setting text="Right foot" value="Role9" apply-on-change="true" />
+  <toggle-setting text="Left ankle" value="Role13" apply-on-change="true" />
+  <toggle-setting text="Right ankle" value="Role14" apply-on-change="true" />
+</settings-container>

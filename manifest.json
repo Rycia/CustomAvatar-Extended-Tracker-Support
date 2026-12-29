@@ -1,11 +1,12 @@
 {
   "id": "CustomAvatarExtendedTrackerSupport",
   "name": "CustomAvatar Extended Tracker Support",
-  "version": "2026.1228.1",
+  "version": "2026.1229.4",
   "gameVersion": "1.43.0",
   "author": "Rycia",
-  "description": "Use any combination of OpenXR elbow, knee and chest trackers on a compatible Custom Avatars rig. Uses the existing calibration workflow.",
+  "description": "Calibrate independent OpenXR body trackers in the Avatars Tracking tab with mirror feedback.",
   "dependsOn": {
+    "BeatSaberMarkupLanguage": "^1.12.0",
     "BSIPA": "^4.3.0",
     "CustomAvatar": "^5.4.13",
     "OpenXRTrackerProfiles": "^1.0.0",

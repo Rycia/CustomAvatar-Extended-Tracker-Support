@@ -3,18 +3,22 @@ using UnityEngine;
 
 namespace Rycia.ExtendedTracking
 {
-    // Each role owns only its own goal, and only while it has a valid pose.
     public sealed class ExtraGoals
     {
         readonly IKSolverVR solver;
         readonly VRIK.References bones;
         readonly Transform owner;
-        readonly Transform[] goals = new Transform[5];
-        readonly float[] weights = new float[5];
-        readonly Transform[] saved = new Transform[5];
-        readonly float[] original = new float[5];
-        Quaternion neutral;
+        readonly Transform[] goals = new Transform[5], saved = new Transform[5];
+        readonly float[] weights = new float[5], original = new float[5];
+        readonly Vector3[] filtered = new Vector3[5];
+        readonly Vector3[] mounts = new Vector3[4];
+        Quaternion neutral, torso;
         bool calibrated;
+        float roll;
+        public bool Adaptive = true;
+        public Quaternion? PelvisFrame;
+        public float Arms = .90f, Legs = .85f, Chest = .80f;
+        public bool Ready => calibrated;
 
         public ExtraGoals(IKSolverVR solver, VRIK.References bones, Transform owner)
         {
@@ -23,39 +27,56 @@ namespace Rycia.ExtendedTracking
             this.owner = owner;
         }
 
-        public bool Supports(int index)
+        public Transform Joint(int i) => i == 0 ? bones.leftForearm : i == 1 ? bones.rightForearm :
+            i == 2 ? bones.leftCalf : i == 3 ? bones.rightCalf : bones.chest;
+
+        public bool Supports(int i) => i >= 0 && i < 5 && Joint(i) &&
+            (i == 0 ? solver.leftArm != null : i == 1 ? solver.rightArm != null :
+             i == 2 ? solver.leftLeg != null : i == 3 ? solver.rightLeg != null :
+             solver.spine != null && solver.spine.headTarget);
+
+        public void SetMount(int i, Vector3 mount) => mounts[i] = Vector3.ClampMagnitude(mount, .18f);
+
+        public void SetNeutral(Quaternion value)
         {
-            switch (index)
-            {
-                case 0: return bones.leftForearm && solver.leftArm != null;
-                case 1: return bones.rightForearm && solver.rightArm != null;
-                case 2: return bones.leftCalf && solver.leftLeg != null;
-                case 3: return bones.rightCalf && solver.rightLeg != null;
-                case 4: return bones.chest && solver.spine != null && solver.spine.headTarget;
-                default: return false;
-            }
+            neutral = value;
+            calibrated = true;
         }
+
+        public Vector3 Target(int i) => goals[i] && weights[i] > 0 ? goals[i].position : Joint(i).position;
+
+        public static float Gain(float distance, float dt, bool adaptive) =>
+            1 - Mathf.Exp(-dt * (adaptive ? Mathf.Lerp(23, 115, Mathf.InverseLerp(.002f, .065f, distance)) : 55));
 
         public void Tick(int i, bool tracked, Vector3 point, Quaternion rotation, float dt)
         {
             if (dt <= 0) return;
             tracked = tracked && Supports(i);
+            float strength = i < 2 ? Arms : i < 4 ? Legs : Chest;
+            tracked &= strength > 0;
             if (!tracked && weights[i] == 0) return;
             if (tracked)
             {
                 if (i == 4)
                 {
-                    // Sample neutral once when IK resumes after stock calibration.
                     if (!calibrated)
                     {
                         var forward = Vector3.ProjectOnPlane(solver.spine.headTarget.forward, Vector3.up);
                         if (forward.sqrMagnitude < .01f) return;
-                        neutral = Quaternion.Inverse(rotation) * Quaternion.LookRotation(forward);
-                        calibrated = true;
+                        SetNeutral(Quaternion.Inverse(rotation) * Quaternion.LookRotation(forward));
                     }
-                    // FinalIK expects a look-at point rather than a tracker position.
-                    point = bones.chest.position + (rotation * neutral) * Vector3.forward * 2f;
+                    var desired = rotation * neutral;
+                    torso = weights[i] == 0 ? desired : Quaternion.Slerp(torso, desired,
+                        Gain(Quaternion.Angle(torso, desired) * .006f, dt, Adaptive));
+                    var basis = PelvisFrame ?? (bones.root ? Quaternion.Euler(0, bones.root.eulerAngles.y, 0) : Quaternion.identity);
+                    var angles = (Quaternion.Inverse(basis) * torso).eulerAngles;
+                    float pitch = Mathf.Clamp(Mathf.DeltaAngle(0, angles.x), -45, 65);
+                    float yaw = Mathf.Clamp(Mathf.DeltaAngle(0, angles.y), -80, 80);
+                    roll = Mathf.Clamp(Mathf.DeltaAngle(0, angles.z), -35, 35);
+                    point = bones.chest.position + basis * Quaternion.Euler(pitch, yaw, 0) * Vector3.forward * 2;
                 }
+                else point += rotation * mounts[i];
+
                 if (weights[i] == 0)
                 {
                     Save(i);
@@ -64,15 +85,24 @@ namespace Rycia.ExtendedTracking
                         goals[i] = new GameObject("ExtendedTracker " + i).transform;
                         goals[i].SetParent(owner, false);
                     }
-                    goals[i].position = point;
+                    filtered[i] = point;
                 }
-                else
-                    goals[i].position = Vector3.Lerp(goals[i].position, point, 1 - Mathf.Exp(-55 * dt));
+                else filtered[i] = i == 4 ? point : Vector3.Lerp(filtered[i], point,
+                    Gain(Vector3.Distance(point, filtered[i]), dt, Adaptive));
             }
-
-            float target = tracked ? (i < 2 ? .90f : i < 4 ? .85f : .80f) : 0;
-            weights[i] = Mathf.MoveTowards(weights[i], target, dt * 6);
-            Apply(i, weights[i]);
+            weights[i] = Mathf.MoveTowards(weights[i], tracked ? strength : 0, dt * 6);
+            float w = weights[i];
+            if (w > 0)
+            {
+                float mix = Mathf.SmoothStep(0, 1, w / Mathf.Max(.01f, strength));
+                goals[i].position = saved[i] && original[i] > 0 ?
+                    Vector3.Lerp(saved[i].position, filtered[i], mix) : filtered[i];
+                if (saved[i]) w = Mathf.Lerp(original[i], w, mix);
+                if (i == 4 && bones.chest)
+                    solver.AddRotationOffset(IKSolverVR.RotationOffset.Chest,
+                        Quaternion.AngleAxis(roll * weights[i], torso * Vector3.forward));
+            }
+            Apply(i, w);
         }
 
         void Save(int i)
