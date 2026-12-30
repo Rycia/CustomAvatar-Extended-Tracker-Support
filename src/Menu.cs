@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.ComponentModel;
 using Component = UnityEngine.Component;
 using System.IO;
@@ -162,7 +163,8 @@ namespace Rycia.ExtendedTracking
         Options O => Bridge.options;
         string destination="LeftElbow";
         string selection;
-        public string[] Destinations => TrackerBridge.Targets;
+        // BSML 1.6 casts dropdown options directly to List<object>.
+        public List<object> Destinations { get; } = new List<object>(TrackerBridge.Targets);
         public string Destination
         {
             get => destination;
@@ -191,13 +193,13 @@ namespace Rycia.ExtendedTracking
             selection=null;
             Changed();
         }
-        public string[] Styles => new[] { "5 second timer", "One-hand trigger", "Two-hand trigger" };
+        public List<object> Styles { get; } = new List<object> { "5 second timer", "One-hand trigger", "Two-hand trigger" };
         public string Style
         {
-            get => Styles[Mathf.Clamp(O.style,0,2)];
+            get => (string)Styles[Mathf.Clamp(O.style,0,2)];
             set
             {
-                int style=Array.IndexOf(Styles,value);
+                int style=Styles.IndexOf(value);
                 if (style<0 || style==O.style) return;
                 O.style=style;
                 Bridge.Cancel();

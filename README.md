@@ -1,8 +1,8 @@
 # CustomAvatar Extended Tracker Support
 
 [![Download](https://img.shields.io/github/v/release/Rycia/CustomAvatar-Extended-Tracker-Support?label=Download&color=167c68)](https://github.com/Rycia/CustomAvatar-Extended-Tracker-Support/releases/latest)
-![Beat Saber](https://img.shields.io/badge/Beat_Saber-PC_1.37.1--1.43.0-2266bb)
-![Custom Avatars](https://img.shields.io/badge/Custom_Avatars-5.4.x-7046ab)
+![Beat Saber](https://img.shields.io/badge/Beat_Saber-PC_1.29.1%20%7C%201.37.1--1.43.0-2266bb)
+![Custom Avatars](https://img.shields.io/badge/Custom_Avatars-5.3.2%20%7C%205.4.x-7046ab)
 [![License](https://img.shields.io/badge/license-MIT-444)](LICENSE)
 
 Give your Beat Saber avatar more of your real movement. Guide its elbows and knees with tracker positions and turn its chest with your torso. Shoulders can follow real trackers or move with your reach. Every body tracker is optional.
@@ -41,7 +41,7 @@ The modern DLL covers the five PC versions below. Use the dependencies for your 
 
 **Beat Saber 1.41.1** needs particular care. The test instance used a [local build of SiraUtil 3.4.0 for 1.41.1](https://github.com/Rycia/BS-Face-Tracking/blob/main/docs/Compatibility.md#beat-saber-1411). The standard 1.42 build looks for UnityXRHelper in a different assembly. First verify that Custom Avatars can load your avatar on its own.
 
-**Beat Saber 1.29.1** has a separate experimental build for Custom Avatars **5.3.2**, BSML **1.6.10**, BSIPA **4.3.6** and SiraUtil **3.1.2**. Install the dependencies required by Custom Avatars, including DynamicOpenVR. The game already includes FinalIK. The legacy adapter reads the game's OpenVR session for extra trackers and uses Custom Avatars for the local player's head, hands and fallback waist and foot poses. OpenXR Tracker Profiles is unnecessary on this version. The legacy package has passed offline checks and still needs in-game verification.
+**Beat Saber 1.29.1** has a separate experimental build for Custom Avatars **5.3.2**, BSML **1.6.10**, BSIPA **4.3.6** and SiraUtil **3.1.2**. Install the dependencies required by Custom Avatars, including DynamicOpenVR. The game already includes FinalIK. The legacy adapter reads the game's OpenVR session for extra trackers and uses Custom Avatars for the local player's head, hands and fallback waist and foot poses. OpenXR Tracker Profiles is unnecessary on this version. The legacy build loaded a compatible avatar and detected ten tracker roles in the game. Use an avatar exported for the older Unity version. Some newer avatar bundles fail to load on 1.29.1.
 
 ## Install with BSManager
 
@@ -99,7 +99,7 @@ Leave **Automatic** for normal setups. Under **Tracker assignment**, select a bo
 - Requires a Custom Avatars VRIK rig with the relevant bones. A missing chest bone skips chest control without disabling the limbs. Static avatars and rigs without AvatarIK cannot use these goals.
 - Elbows and knees guide the direction of the joint bend. Bone lengths and the other IK targets still constrain the final pose. The torso uses bounded pitch and yaw with a roll offset. Shoulder sensors guide the corresponding clavicle when available. The shoulder motion slider defaults to 25%. Set it to zero to turn off the extra shoulder movement.
 - A stream that only sends OSC or VMC needs a separate way to expose devices to OpenXR or SteamVR.
-- Prior desktop checks covered avatar binding, the Tracking tab, mirror, calibration arming and solver updates on the five modern versions. Headset tracking, timing and avatar fit need in-VR verification on each game version.
+- Desktop checks in all six games covered avatar binding, the Tracking tab, both dropdowns, mirror, calibration arming and solver updates. Headset tracking, timing and avatar fit need in-VR verification on each game version.
 
 ## Troubleshooting
 

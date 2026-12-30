@@ -49,6 +49,19 @@ try {
         ($data.dependsOn.PSObject.Properties.Name -contains 'FinalIK') -eq $Legacy) {
         throw "Wrong game dependencies for $expected"
     }
+    if ($Legacy) {
+        # BSML 1.6 silently drops array options, then fails during dropdown setup.
+        $resource = $plugin.MainModule.Resources | Where-Object Name -eq 'Rycia.ExtendedTracking.Menu.bsml'
+        [xml]$layout = [Text.Encoding]::UTF8.GetString($resource.GetResourceData()).TrimStart([char]0xfeff)
+        $menu = $plugin.MainModule.GetType('Rycia.ExtendedTracking.Menu')
+        foreach ($dropdown in $layout.SelectNodes('//dropdown-list-setting')) {
+            $name = $dropdown.GetAttribute('options')
+            $options = $menu.Properties | Where-Object Name -CEQ $name
+            if ($options.PropertyType.FullName -cne 'System.Collections.Generic.List`1<System.Object>') {
+                throw "Legacy BSML requires List<object> for dropdown $name"
+            }
+        }
+    }
     $ranges = @{}
     foreach ($dependency in $data.dependsOn.PSObject.Properties) {
         $ranges[$dependency.Name] = [Hive.Versioning.VersionRange]::new([Hive.Utilities.StringView]::new($dependency.Value))
