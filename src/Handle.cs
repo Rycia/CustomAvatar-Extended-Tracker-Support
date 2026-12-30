@@ -44,6 +44,7 @@ namespace Rycia.ExtendedTracking
             nextHandleScan=Time.unscaledTime+2;
             try
             {
+#if !LEGACY_129
                 var manager=Get(rig,"_vrControllerVisualsManager");
                 if (manager==null) return;
                 foreach (Component visual in (IEnumerable)Get(manager,"_vrControllerVisuals"))
@@ -54,6 +55,14 @@ namespace Rycia.ExtendedTracking
                     int side=controller.node==XRNode.LeftHand ? 0 : controller.node==XRNode.RightHand ? 1 : -1;
                     if (side<0) continue;
                     var anchor=controller.viewAnchorTransform;
+#else
+                FindControllers();
+                for(int side=0;side<2;side++)
+                {
+                    var controller=side==0 ? leftController : rightController;
+                    if (!controller) continue;
+                    var anchor=controller.transform;
+#endif
                     var model=anchor.Find("Normal");
                     if (!model) model=anchor.Find("Glowing");
                     if (!model) continue;

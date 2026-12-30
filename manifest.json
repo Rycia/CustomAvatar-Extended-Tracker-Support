@@ -1,7 +1,7 @@
 {
   "id": "CustomAvatarExtendedTrackerSupport",
   "name": "CustomAvatar Extended Tracker Support",
-  "version": "2026.1230.1",
+  "version": "2026.1230.2",
   "gameVersion": "1.37.1",
   "author": "Rycia",
   "description": "Calibrate body trackers or use estimated elbows and standing legs in the Avatars Tracking tab.",

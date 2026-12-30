@@ -3,7 +3,11 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using UnityEngine;
+#if !LEGACY_129
 using UnityEngine.InputSystem;
+#else
+using Valve.VR;
+#endif
 using Newtonsoft.Json.Linq;
 using System.Collections.Generic;
 
@@ -24,6 +28,7 @@ namespace Rycia.ExtendedTracking
                 Quaternion.LookRotation(new Vector3(-c,-f,k),new Vector3(b,e,-h)));
         }
 
+#if !LEGACY_129
         [DllImport("kernel32.dll",CharSet=CharSet.Unicode)] static extern IntPtr LoadLibraryW(string path);
         [DllImport("kernel32.dll",CharSet=CharSet.Unicode)] static extern IntPtr GetModuleHandleW(string name);
         [DllImport("kernel32.dll",ExactSpelling=true)] static extern IntPtr GetProcAddress(IntPtr module,string name);
@@ -33,22 +38,33 @@ namespace Rycia.ExtendedTracking
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate IntPtr Interface(string name,ref int error);
         delegate void Poses(int origin,float prediction,[Out] TrackingPose[] result,uint size);
         delegate uint Property(uint device,int key,StringBuilder value,uint size,ref int error);
+#endif
         JObject assignments;
+#if !LEGACY_129
         IntPtr module;
         Shutdown shutdown;
         Poses poses;
         Property property;
+#else
+        readonly TrackedDevicePose_t[] samples=new TrackedDevicePose_t[64];
+#endif
         readonly TrackingPose[] devices=new TrackingPose[64];
         readonly int[] indices=new int[TrackerBridge.Sources.Length];
         readonly Dictionary<string,int> devicesBySerial=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
         internal IEnumerable<string> Serials => devicesBySerial.Keys;
         internal bool requested;
+#if !LEGACY_129
         delegate int DeviceClass(uint index);
         DeviceClass deviceClass;
         float scanAt, tryAt;
         bool attempted,ready,onlyManual;
+#else
+        float scanAt,tryAt;
+        bool ready;
+#endif
         Pose hmd;
         Quaternion align;
+#if !LEGACY_129
         T Export<T>(string name) where T:Delegate => Marshal.GetDelegateForFunctionPointer<T>(GetProcAddress(module,name));
 
         void Open()
@@ -79,7 +95,40 @@ namespace Rycia.ExtendedTracking
             property=Marshal.GetDelegateForFunctionPointer<Property>(Marshal.ReadIntPtr(table,27*IntPtr.Size));
             Debug.Log("[ExtendedTrackers] SteamVR background pose source ready");
         }
+#else
+        // Use Beat Saber's running OpenVR session. Never initialize or shut it down.
+        bool ReadGamePoses()
+        {
+            if(Time.unscaledTime<tryAt) return false;
+            if(!string.Equals(UnityEngine.XR.XRSettings.loadedDeviceName,"OpenVR",StringComparison.OrdinalIgnoreCase)
+                || OpenVR.System==null)
+            {
+                tryAt=Time.unscaledTime+2;
+                return false;
+            }
+            if(assignments==null)
+            {
+                assignments=new JObject();
+                string path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+                    "Steam","config","steamvr.vrsettings");
+                if(File.Exists(path)) assignments=JObject.Parse(File.ReadAllText(path))["trackers"] as JObject ?? assignments;
+                Debug.Log("[ExtendedTrackers] Reading trackers through game OpenVR");
+            }
+            OpenVR.System.GetDeviceToAbsoluteTrackingPose(ETrackingUniverseOrigin.TrackingUniverseStanding,0,samples);
+            for(int i=0;i<samples.Length;i++)
+            {
+                var pose=samples[i];
+                var m=pose.mDeviceToAbsoluteTracking;
+                devices[i]=new TrackingPose {
+                    a=m.m0,b=m.m1,c=m.m2,x=m.m3,d=m.m4,e=m.m5,f=m.m6,y=m.m7,
+                    g=m.m8,h=m.m9,k=m.m10,z=m.m11,result=(int)pose.eTrackingResult,
+                    valid=(byte)(pose.bPoseIsValid?1:0),connected=(byte)(pose.bDeviceIsConnected?1:0)
+                };
+            }
+            return true;
+        }
 
+#endif
         internal static int Role(string serial,string[] names)
         {
             if (!serial.StartsWith("human://",StringComparison.OrdinalIgnoreCase)) return -1;
@@ -89,11 +138,16 @@ namespace Rycia.ExtendedTracking
             return -1;
         }
 
+#if !LEGACY_129
         internal void Poll(Pose head,string[] names,InputAction[] actions)
+#else
+        internal void Poll(Pose head,string[] names)
+#endif
         {
             ready=false;
             try
             {
+#if !LEGACY_129
                 if (!attempted && (!onlyManual || requested) && Time.unscaledTime>=tryAt)
                 {
                     tryAt=Time.unscaledTime+3;
@@ -116,6 +170,9 @@ namespace Rycia.ExtendedTracking
                 }
                 if (poses==null) return;
                 poses(1,0,devices,64);
+#else
+                if (!ReadGamePoses()) return;
+#endif
                 if (devices[0].valid==0) return;
                 if (Time.unscaledTime>=scanAt)
                 {
@@ -125,11 +182,19 @@ namespace Rycia.ExtendedTracking
                     var buffer=new StringBuilder(256);
                     for(uint j=1;j<64;j++)
                     {
+#if !LEGACY_129
                         if(devices[j].connected==0 || deviceClass(j)!=3) continue;
                         int error=0;
                         buffer.Clear();
                         property(j,1002,buffer,256,ref error);
                         if(error!=0) continue;
+#else
+                        if(devices[j].connected==0 || OpenVR.System.GetTrackedDeviceClass(j)!=ETrackedDeviceClass.GenericTracker) continue;
+                        var error=ETrackedPropertyError.TrackedProp_Success;
+                        buffer.Clear();
+                        OpenVR.System.GetStringTrackedDeviceProperty(j,ETrackedDeviceProperty.Prop_SerialNumber_String,buffer,256,ref error);
+                        if(error!=ETrackedPropertyError.TrackedProp_Success) continue;
+#endif
                         string serial=buffer.ToString();
                         if(string.IsNullOrWhiteSpace(serial)) continue;
                         devicesBySerial[serial]=(int)j;
@@ -150,7 +215,11 @@ namespace Rycia.ExtendedTracking
                 origin=head.position;
                 ready=true;
             }
+#if !LEGACY_129
             catch(Exception e) { attempted=true; Debug.LogWarning("[ExtendedTrackers] SteamVR fallback unavailable: "+e.Message); Dispose(); }
+#else
+            catch(Exception e) { tryAt=Time.unscaledTime+5; Debug.LogWarning("[ExtendedTrackers] Game OpenVR unavailable: "+e.Message); }
+#endif
         }
         Vector3 origin;
         internal bool IsSlimeFoot(int side) => ready && indices[8+side]>0 &&
@@ -182,12 +251,16 @@ namespace Rycia.ExtendedTracking
 
         public void Dispose()
         {
+#if !LEGACY_129
             poses=null;
             ready=false;
             shutdown?.Invoke();
             shutdown=null;
             if(module!=IntPtr.Zero) FreeLibrary(module);
             module=IntPtr.Zero;
+#else
+            ready=false;
+#endif
         }
     }
 }

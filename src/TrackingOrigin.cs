@@ -20,11 +20,19 @@ namespace Rycia.ExtendedTracking
 
         void WatchOrigin()
         {
+#if !LEGACY_129
             SubsystemManager.GetSubsystems(inputs);
+#else
+            SubsystemManager.GetInstances(inputs);
+#endif
             foreach(var input in inputs) input.trackingOriginUpdated+=OriginChanged;
             // Beat Saber room adjustments can move the rig without an XR event.
             // This event belongs to an internal Custom Avatars service.
+#if !LEGACY_129
             room=rig.GetType().GetField("_beatSaberUtilities",Flags)?.GetValue(rig);
+#else
+            room=Get(legacyInput,"_beatSaberUtilities");
+#endif
             roomEvent=room?.GetType().GetEvent("roomAdjustChanged",Flags);
             if(roomEvent?.EventHandlerType==typeof(Action<Vector3,Quaternion>))
                 roomEvent.AddEventHandler(room,(Action<Vector3,Quaternion>)RoomChanged);

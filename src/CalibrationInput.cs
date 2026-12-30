@@ -1,6 +1,8 @@
 using UnityEngine;
+#if !LEGACY_129
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
+#endif
 using UnityEngine.XR;
 using CommonUsages=UnityEngine.XR.CommonUsages;
 
@@ -8,9 +10,12 @@ namespace Rycia.ExtendedTracking
 {
     public sealed partial class TrackerBridge
     {
+#if !LEGACY_129
         readonly InputAction[] switches=new InputAction[4];
+#endif
         VRController leftController,rightController;
 
+#if !LEGACY_129
         void BindCalibrationControls()
         {
             for (int i=0;i<4;i++)
@@ -29,10 +34,14 @@ namespace Rycia.ExtendedTracking
         {
             Debug.Log(Tag+$"Calibration inputs L trigger/grip {switches[0].controls.Count}/{switches[1].controls.Count}, R {switches[2].controls.Count}/{switches[3].controls.Count}, game controllers {leftController!=null}/{rightController!=null}");
         }
-
+#else
+        void LogControllerBindings() =>
+            Debug.Log(Tag+$"Legacy XR calibration, game controllers {leftController!=null}/{rightController!=null}");
+#endif
         int ReadButtons()
         {
             int mask=0;
+#if !LEGACY_129
             for(int i=0;i<4;i++)
             {
                 var controls=switches[i].controls;
@@ -45,6 +54,7 @@ namespace Rycia.ExtendedTracking
                     }
                 }
             }
+#endif
             return mask | ReadHand(XRNode.LeftHand,leftController) |
                 (ReadHand(XRNode.RightHand,rightController)<<2);
         }
@@ -52,7 +62,11 @@ namespace Rycia.ExtendedTracking
         static int ReadHand(XRNode side,VRController controller)
         {
             var d=InputDevices.GetDeviceAtXRNode(side);
-            bool trigger=(controller && !controller.mouseMode && controller.triggerValue>=.65f) ||
+            bool trigger=(controller &&
+#if !LEGACY_129
+                !controller.mouseMode &&
+#endif
+                controller.triggerValue>=.65f) ||
                 (d.TryGetFeatureValue(CommonUsages.triggerButton,out bool t) && t) ||
                 (d.TryGetFeatureValue(CommonUsages.trigger,out float analog) && analog>=.65f);
             bool grip=(d.TryGetFeatureValue(CommonUsages.gripButton,out bool g) && g) ||

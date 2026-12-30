@@ -29,7 +29,7 @@ Each side works independently. A single left elbow tracker can be your seventh p
 
 ## Compatibility
 
-One DLL covers these tested PC versions. Use the dependencies for your own game version. The ZIP contains only Extended Tracker Support.
+The modern DLL covers the five PC versions below. Use the dependencies for your own game version. Each ZIP contains only Extended Tracker Support.
 
 | Beat Saber | Custom Avatars | BSML | SiraUtil |
 | --- | --- | --- | --- |
@@ -41,12 +41,12 @@ One DLL covers these tested PC versions. Use the dependencies for your own game 
 
 **Beat Saber 1.41.1** needs particular care. The test instance used a [local build of SiraUtil 3.4.0 for 1.41.1](https://github.com/Rycia/BS-Face-Tracking/blob/main/docs/Compatibility.md#beat-saber-1411). The standard 1.42 build looks for UnityXRHelper in a different assembly. First verify that Custom Avatars can load your avatar on its own.
 
-**Beat Saber 1.29.1** is outside this release. Custom Avatars 5.3.2 uses a different tracking API and the game lacks the Unity Input System required by this DLL.
+**Beat Saber 1.29.1** has a separate experimental build for Custom Avatars **5.3.2**, BSML **1.6.10**, BSIPA **4.3.6** and SiraUtil **3.1.2**. Install the dependencies required by Custom Avatars, including DynamicOpenVR. The game already includes FinalIK. The legacy adapter reads the game's OpenVR session for extra trackers and uses Custom Avatars for the local player's head, hands and fallback waist and foot poses. OpenXR Tracker Profiles is unnecessary on this version. The legacy package has passed offline checks and still needs in-game verification.
 
 ## Install with BSManager
 
-1. Select a [tested PC instance](#compatibility). Install BSIPA, BSML, [Custom Avatars](https://github.com/nicoco007/BeatSaberCustomAvatars/releases) and its dependencies, including FinalIK. For native OpenXR tracker roles, install OpenXR Tracker Profiles where available. Run the modded game once, then close it.
-2. On the [latest release](https://github.com/Rycia/CustomAvatar-Extended-Tracker-Support/releases/latest), download the ZIP beginning with `CustomAvatarExtendedTrackerSupport-`. GitHub's **Source code** downloads do not contain the DLL.
+1. Select a [compatible PC instance](#compatibility) and install BSIPA, BSML, [Custom Avatars](https://github.com/nicoco007/BeatSaberCustomAvatars/releases) and its dependencies. Modern instances need FinalIK. For native OpenXR tracker roles on modern versions, install OpenXR Tracker Profiles where available. Run the modded game once, then close it.
+2. Choose the ZIP for that instance on the [releases page](https://github.com/Rycia/CustomAvatar-Extended-Tracker-Support/releases). Use `-bs1.29.1.zip` for legacy or `-bs1.37.1-1.43.0.zip` for modern. Both builds have the same plugin ID and filename, so install only one per instance. GitHub's **Source code** archives omit the DLL.
 3. [Drag the release ZIP onto the Mods tab](https://github.com/Zagrios/bs-manager/wiki/install-mods-on-your-version) for that instance. For manual installation, extract it into the game folder containing `Beat Saber.exe`.
 4. Check that `Plugins/CustomAvatarExtendedTrackerSupport.dll` exists. Remove any earlier `Sombre11.dll` prototype from that instance before launching.
 
@@ -88,7 +88,8 @@ A calibrated waist, knee, ankle or foot signal returns the lower body to the tra
 Leave **Automatic** for normal setups. Under **Tracker assignment**, select a body joint, browse with **Previous** or **Next**, then choose **Assign**. For example, map the Camera slot to UpperChest. **Automatic** restores the default for that joint. Recalibrate after a change. An explicit source takes precedence over its default destination.
 
 - The installed OpenXR Tracker Profiles 1.0.0 advertises waist, chest, paired feet, knees, elbows, shoulders, camera and keyboard. Other source labels work only when exposed. The mod leaves the HMD and controllers in charge of head and hand targets.
-- The Windows SteamVR fallback reads generic trackers by serial from the installed SteamVR runtime when available. Browse sources to request device discovery, then cycle again after a few seconds. Serial mappings are local. Remove serials before sharing settings.
+- On 1.29.1, launch with SteamVR for extra tracker roles and serial assignment. Other backends can still use the head, hands and estimated limbs.
+- On modern versions, the Windows SteamVR fallback reads generic trackers by serial from the installed SteamVR runtime when available. Browse sources to request device discovery, then cycle again after a few seconds. Serial mappings are local. Remove serials before sharing settings.
 - The fallback expects SteamVR in the standard Steam installation under Program Files (x86), a running VR server and an available OpenVR background interface. It skips initialization if another component already loaded openvr_api.dll. Live SlimeVR emulation-on and emulation-off trials are still needed.
 - When the SlimeVR desktop app is running and body tracking is on, the mod can read the local SolarXR feed at `ws://127.0.0.1:21110/`. It pairs each connected lower-leg IMU with SlimeVR's estimated ankle joint. The cyan ankle point is the computed joint location, not the position of the strap. Each foot can use its physical sensor's adjusted rotation before virtual foot planting. SteamVR or OpenXR continues to provide the standard foot role. Recalibrate once with these sensors awake after upgrading.
 - SlimeVR's local feed supplements the two ankles and physical foot rotations only. Other roles need an exported tracker. A lost feed falls back to the standard roles. SteamVR bindings and SlimeVR settings are left alone.
@@ -97,8 +98,8 @@ Leave **Automatic** for normal setups. Under **Tracker assignment**, select a bo
 
 - Requires a Custom Avatars VRIK rig with the relevant bones. A missing chest bone skips chest control without disabling the limbs. Static avatars and rigs without AvatarIK cannot use these goals.
 - Elbows and knees guide the direction of the joint bend. Bone lengths and the other IK targets still constrain the final pose. The torso uses bounded pitch and yaw with a roll offset. Shoulder sensors guide the corresponding clavicle when available. The shoulder motion slider defaults to 25%. Set it to zero to turn off the extra shoulder movement.
-- Uses OpenXR tracker roles exposed through OpenXR Tracker Profiles. A stream that only sends OSC or VMC data needs a separate way to expose those devices to OpenXR.
-- Desktop checks cover avatar binding, the Tracking tab, mirror, calibration arming and solver updates on the listed versions. Headset tracking, timing and avatar fit still need in-VR verification.
+- A stream that only sends OSC or VMC needs a separate way to expose devices to OpenXR or SteamVR.
+- Prior desktop checks covered avatar binding, the Tracking tab, mirror, calibration arming and solver updates on the five modern versions. Headset tracking, timing and avatar fit need in-VR verification on each game version.
 
 ## Troubleshooting
 
@@ -110,13 +111,30 @@ For [bug reports](https://github.com/Rycia/CustomAvatar-Extended-Tracker-Support
 
 ## Build and test
 
-With a .NET SDK and PowerShell 7 installed, build against the oldest tested modded instance (1.37.1) to reproduce the shared release.
+Use a .NET SDK and PowerShell 7 with modded 1.37.1 and 1.29.1 instances. One command builds both packages. The script finds the sibling `1.29.1` folder automatically.
 
 ```powershell
 ./build.ps1 -GamePath 'D:\BSManager\BSInstances\1.37.1'
 ```
 
-The script reads the instance's managed references and FinalIK, then writes the DLL and release ZIP under `dist/`. It does not install anything. For the solver checks, place `src/LimbMath.cs`, `src/ExtraGoals.cs`, `src/Calibration.cs`, `tests/CalibrationTests.cs` and `tests/RoleTests.cs` in a Unity 2021.3 editor test project with FinalIK installed and run `-executeMethod RoleTests.Run` and `-executeMethod CalibrationTests.Run` in separate batch runs.
+For separate install roots, pass `-LegacyGamePath` with the 1.29.1 directory. Use `-ModernOnly` to work on the modern DLL without a legacy instance.
+
+| Build | DLL directory | ZIP suffix in `dist/` |
+| --- | --- | --- |
+| Modern | `dist/Plugins/` | `-bs1.37.1-1.43.0.zip` |
+| Legacy | `dist/legacy/Plugins/` | `-bs1.29.1.zip` |
+
+The script derives both manifests from `manifest.json`. The `LEGACY_129` compilation symbol selects the 5.3.2 adapter. Both targets share the solver, tracker profiles, menu and release number. Each build checks the embedded dependencies with BSIPA's parser, verifies the packaged binary and checks the legacy hook signatures. A failed compile or validation leaves the existing packages in place. The build does not install either DLL.
+
+Run the legacy routing, offset and calibration input tests from a fresh PowerShell 7 process after building.
+
+```powershell
+pwsh -File ./tests/LegacyTests.ps1 -GamePath 'D:\BSManager\BSInstances\1.29.1'
+```
+
+Before publishing, load each package in its target game. Check that a VRIK avatar binds, open **Avatars / Tracking**, confirm that the mirror stays visible, arm and cancel calibration, and return to the main menu. Verify the version in the IPA log and check for solver errors. Attach both verified ZIPs to the same GitHub release.
+
+For the solver checks, place `src/LimbMath.cs`, `src/ExtraGoals.cs`, `src/Calibration.cs`, `tests/CalibrationTests.cs` and `tests/RoleTests.cs` in a Unity 2021.3 editor test project with FinalIK installed and run `-executeMethod RoleTests.Run` and `-executeMethod CalibrationTests.Run` in separate batch runs.
 
 ## Release numbering
 
@@ -130,7 +148,7 @@ GitHub tags and ZIP filenames use `YYYY.MM.DD.build`. Start at build 1 each day 
 
 Edit only `manifest.json` to set the version. Use that same three-part version on BeatMods. The build generates the DLL's file and product versions from it. The CLR adds a zero revision, so `2026.1228.4` appears as `2026.1228.4.0` in the assembly identity. Tag the release commit with the four-part date shown in the ZIP filename, such as `2026.12.28.4`.
 
-The [BeatMods submission guidelines](https://github.com/Saeraphinx/BadModelSaber/blob/main/mod-approval-guidelines.md) restrict ZIP contents. This project's ZIP contains only `Plugins/CustomAvatarExtendedTrackerSupport.dll`. The DLL embeds the MIT license, BSIPA manifest and menu. Each build checks the DLL versions, ZIP contents and packaged DLL hash before replacing the outputs in `dist/`.
+The [BeatMods submission guidelines](https://github.com/Saeraphinx/BadModelSaber/blob/main/mod-approval-guidelines.md) restrict ZIP contents. Each ZIP contains only `Plugins/CustomAvatarExtendedTrackerSupport.dll`. The DLL embeds the MIT license, BSIPA manifest and menu. Each build checks the DLL versions, ZIP contents and packaged DLL hash before replacing the outputs in `dist/`.
 
 ## Credits
 

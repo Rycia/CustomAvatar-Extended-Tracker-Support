@@ -4,7 +4,9 @@ using System.Reflection;
 using IPA;
 using RootMotion.FinalIK;
 using UnityEngine;
+#if !LEGACY_129
 using UnityEngine.InputSystem;
+#endif
 using Object = UnityEngine.Object;
 
 namespace Rycia.ExtendedTracking
@@ -65,6 +67,7 @@ namespace Rycia.ExtendedTracking
             return valid[i] && (profile.mask & 1 << i) != 0 && node;
         }
 
+#if !LEGACY_129
         void DeviceChanged(InputDevice device, InputDeviceChange change)
         {
             if (device is TrackedDevice)
@@ -75,18 +78,23 @@ namespace Rycia.ExtendedTracking
                         if (deviceId[i] == device.deviceId) deviceId[i] = 0;
             }
         }
+#endif
         internal Options options => data.settings;
         static string FileName => Path.Combine(Application.dataPath, "..", "UserData", "ExtendedTrackers.json");
         internal Menu menu;
         Component rig;
+#if !LEGACY_129
         object headNode;
+#endif
         Transform head;
         Transform origin;
         VRIK avatar;
         IKSolverVR solver;
         ExtraGoals driver;
+#if !LEGACY_129
         readonly InputAction[] actions = new InputAction[Sources.Length];
         InputActionMap map;
+#endif
         readonly Pose[] raw = new Pose[Roles.Length];
         readonly bool[] valid = new bool[Roles.Length], seen = new bool[Roles.Length], rotated = new bool[Roles.Length], positioned = new bool[Roles.Length];
         readonly string[] state = new string[Roles.Length];
@@ -124,6 +132,7 @@ namespace Rycia.ExtendedTracking
             }
             catch (Exception e) { Debug.LogWarning(Tag + e.Message); }
             for (int i = 0; i < samples.Length; i++) samples[i] = new Sample();
+#if !LEGACY_129
             map = new InputActionMap("ExtendedTrackers");
             for (int i = 0; i < Sources.Length; i++)
             {
@@ -134,6 +143,7 @@ namespace Rycia.ExtendedTracking
             BindCalibrationControls();
             map.Enable();
             InputSystem.onDeviceChange += DeviceChanged;
+#endif
         }
 
         internal void Save()
@@ -151,6 +161,7 @@ namespace Rycia.ExtendedTracking
 
         ForearmSkin forearmSkin;
 
+#if !LEGACY_129
         // Tracking nodes changed from plain objects to MonoBehaviours.
         static Transform NodeTransform(object node) => node is Component c ? c.transform : (Transform)Get(node,"transform");
 
@@ -163,7 +174,7 @@ namespace Rycia.ExtendedTracking
             var view=type.GetProperty("viewTransform",Flags) ?? type.GetProperty("controllerOffset",Flags);
             return view!=null ? (Transform)view.GetValue(node) : ((Transform)Get(rig,name+"Offset")).parent;
         }
-
+#endif
         void Update()
         {
             body?.Restore();
@@ -171,41 +182,63 @@ namespace Rycia.ExtendedTracking
             if (avatar && origin && avatar.isActiveAndEnabled && avatar.solver == solver && solver.initiated) return;
             if (driver != null) Detach();
             if (Time.unscaledTime < retry || Menu.Rig == null) return;
+#if LEGACY_129
+            if (Menu.Bridge!=this) return;
+#endif
             retry = Time.unscaledTime + .5f;
             try
             {
+#if !LEGACY_129
                 rig = FindObjectOfType(Menu.Rig) as Component;
                 if (!rig) return;
                 object current = Get(Get(rig, "_playerAvatarManager"), "currentlySpawnedAvatar");
                 if (!(current is Component player) || !player) return;
                 var wrapper = Get(player, "ik") as Component;
+#else
+                var player = FindLegacyPlayer();
+                if (!player) return;
+                // 5.3.2 leaves the obsolete SpawnedAvatar.ik property unset.
+                Component wrapper=player.GetComponent<CustomAvatar.Avatar.AvatarIK>();
+#endif
                 if (!wrapper) return;
                 // Older Custom Avatars wraps a separate VRIK instance.
                 var ik = wrapper as VRIK ?? Get(wrapper,"_vrik") as VRIK;
                 if (!ik || !ik.isActiveAndEnabled || ik.solver == null || !ik.solver.initiated) return;
+#if !LEGACY_129
                 origin = (Transform)Get(rig, "fullBodyTracking");
                 headNode = Get(rig,"head");
                 head = NodeTransform(headNode);
+#else
+                BindLegacy(player,wrapper);
+#endif
                 if (!origin || !head) return;
                 avatar = ik;
                 solver = ik.solver;
                 driver = new ExtraGoals(solver, avatar.references, transform);
+#if !LEGACY_129
                 var manager=Get(rig,"_playerAvatarManager");
                 avatarKey = manager.GetType().GetProperty("currentAvatarFileName",Flags)?.GetValue(manager) as string
                     ?? Get(Get(player,"prefab"),"fileName") as string ?? avatar.name;
                 baseNodes[0] = NodeTransform(Get(rig,"pelvis"));
                 baseNodes[1] = NodeTransform(Get(rig,"leftFoot"));
                 baseNodes[2] = NodeTransform(Get(rig,"rightFoot"));
+#else
+                avatarKey=player.prefab.fileName;
+#endif
                 refreshBase = true;
                 body = new Body(avatar.references,player.GetComponentInChildren<Animator>(true));
                 ReadAvatarPose((CustomAvatar.Avatar.SpawnedAvatar)player);
                 forearmSkin=new ForearmSkin();
                 forearmSkin.Attach(avatar.references);
                 body.Twist=forearmSkin;
+#if !LEGACY_129
                 leftGrip = GripView("leftHand");
                 rightGrip = GripView("rightHand");
                 leftController=leftGrip.GetComponentInParent<VRController>();
                 rightController=rightGrip.GetComponentInParent<VRController>();
+#else
+                FindControllers();
+#endif
                 LogControllerBindings();
                 nextHandleScan=0;
                 gripSamples[0]=gripSamples[1]=0;
@@ -245,11 +278,14 @@ namespace Rycia.ExtendedTracking
                 (i == 9 || i==14) && !avatar.references.rightFoot) return "No bone";
             int source=SourceIndex(i);
             if (source==-1) return "Reassigned";
+#if !LEGACY_129
             var action=source>=0 ? actions[source] : actions[i];
+#endif
             bool serial=source==-2;
             var chosen=serial ? options.mapping[i].Substring(DevicePrefix.Length) : null;
             if(serial) steam.requested=true;
             if(!serial && steam.Claimed(source,options.mapping)) return "Reassigned";
+#if !LEGACY_129
             if (!serial && action.controls.Count > 0) seen[i] = true;
             // Poll resolved controls. A tracker can already be active when bound
             // and never generate a button press after a reconnect.
@@ -262,36 +298,48 @@ namespace Rycia.ExtendedTracking
                 if (d != null && d != candidate) return "Duplicate";
                 d = candidate;
             }
+            bool hasControls=action.controls.Count>0;
+#else
+            const bool hasControls=false;
+#endif
             int id,flags;
             Vector3 p;
             Quaternion q;
+#if !LEGACY_129
             if (d == null)
+#endif
             {
                 id=-1-i;
-                if (!steam.TryRead(source,chosen,out var pose))
+                if (!steam.TryRead(source,chosen,out var pose)
+#if LEGACY_129
+                    && !ReadLegacyBase(source,out pose)
+#endif
+                    )
                 {
                     int side=source==13 || source==14 ? source-13 : source>=0 && Sources[source]=="LeftLowerLeg" ? 0 :
                         source>=0 && Sources[source]=="RightLowerLeg" ? 1 : -1;
                     int alias=side<0 ? -1 : Array.IndexOf(Sources,side==0?"LeftLowerLeg":"RightLowerLeg");
                     bool automatic=source==i && string.IsNullOrEmpty(options.mapping[i]);
                     if (side<0 || (automatic && (Array.IndexOf(options.mapping,Sources[alias])>=0 || steam.Claimed(alias,options.mapping))))
-                        return serial || action.controls.Count>0 ? "No signal" : seen[i] ? "Lost" : "Unassigned";
+                        return serial || hasControls ? "No signal" : seen[i] ? "Lost" : "Unassigned";
                     if (!automatic || !steam.TryRead(alias,null,out pose))
                     {
-                        if (!slime.TryAnkle(side,out pose)) return action.controls.Count>0 ? "No signal" : seen[i] ? "Lost" : "Unassigned";
+                        if (!slime.TryAnkle(side,out pose)) return hasControls ? "No signal" : seen[i] ? "Lost" : "Unassigned";
                         id=-100-i;
                     }
                 }
                 p=pose.position; q=pose.rotation; flags=3; seen[i]=true;
             }
+#if !LEGACY_129
             else
             {
                 flags=d.trackingState.ReadValue(); p=d.devicePosition.ReadValue();
                 q=d.deviceRotation.ReadValue(); id=d.deviceId;
             }
+#endif
             bool allowRotationOnly = (i >= 4 && i <= 6) || i>10;
             rotated[i] = (flags & 2) != 0 && Mathf.Abs(Quaternion.Dot(q, q) - 1) < .02f;
-            positioned[i] = (flags & 1) != 0 && (p - head.transform.localPosition).sqrMagnitude < 10;
+            positioned[i] = (flags & 1) != 0 && (p - raw[10].position).sqrMagnitude < 10;
             if ((!allowRotationOnly && !positioned[i]) || (i >= 4 && !rotated[i])) return "Invalid pose";
             if (!rotated[i]) q = Quaternion.identity;
             if (!positioned[i]) p = Vector3.zero;
@@ -320,8 +368,13 @@ namespace Rycia.ExtendedTracking
                 driver.Legs = Mathf.Clamp01(options.legs / 100);
                 driver.Chest = Mathf.Clamp01(options.chest / 100);
                 driver.Adaptive = options.adaptive;
+#if !LEGACY_129
                 raw[10] = new Pose(head.transform.localPosition, head.transform.localRotation);
                 steam.Poll(raw[10], Sources, actions);
+#else
+                ReadLegacyHead();
+                steam.Poll(raw[10], Sources);
+#endif
                 slime.Poll(raw[10],options.fbt);
                 for (int i = 0; i < Roles.Length; i++)
                 {
@@ -330,7 +383,11 @@ namespace Rycia.ExtendedTracking
                     state[i] = Read(i);
                     if (valid[i]) mask |= 1 << i;
                     if (i>=7 && i<=9 && valid[i] && profile!=null && (profile.mask & 1<<i)!=0)
+#if !LEGACY_129
                         baseNodes[i-7].transform.SetLocalPositionAndRotation(raw[i].position, raw[i].rotation);
+#else
+                        PlaceLegacyBase(i,raw[i].rotation);
+#endif
                 }
                 CheckFootSignals();
                 // Finish owns the constrained elbow solution. Feeding the same
@@ -340,7 +397,11 @@ namespace Rycia.ExtendedTracking
                 {
                     var corrected=Body.Reclined(belt,torso);
                     driver.PelvisFrame=corrected;
+#if !LEGACY_129
                     if(baseNodes[0]) baseNodes[0].transform.rotation=corrected*Quaternion.Inverse(profile.neutral[7]);
+#else
+                    PlaceLegacyBase(7,Quaternion.Inverse(origin.rotation)*corrected*Quaternion.Inverse(profile.neutral[7]));
+#endif
                 }
                 if (profile!=null) DriveTorso(dt);
                 RefreshHandles();
@@ -400,6 +461,9 @@ namespace Rycia.ExtendedTracking
         void Detach()
         {
             UnwatchOrigin();
+#if LEGACY_129
+            ReleaseLegacy();
+#endif
             if (solver != null) { solver.OnPreUpdate -= Drive; solver.OnPostUpdate -= Finish; }
             body?.Restore();
             forearmSkin?.Dispose();
@@ -420,6 +484,15 @@ namespace Rycia.ExtendedTracking
         }
 
         void OnDisable() { slime.Dispose(); Detach(); }
-        void OnDestroy() { slime.Dispose(); steam.Dispose(); InputSystem.onDeviceChange -= DeviceChanged; map?.Dispose(); DestroyPoints(); }
+        void OnDestroy()
+        {
+            slime.Dispose();
+            steam.Dispose();
+#if !LEGACY_129
+            InputSystem.onDeviceChange -= DeviceChanged;
+            map?.Dispose();
+#endif
+            DestroyPoints();
+        }
     }
 }

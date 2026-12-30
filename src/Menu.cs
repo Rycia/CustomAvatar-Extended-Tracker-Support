@@ -19,11 +19,17 @@ namespace Rycia.ExtendedTracking
         internal static TrackerBridge Bridge;
         static Harmony patches;
         internal static readonly Assembly Api = typeof(IAvatarsMenuTab).Assembly;
+#if !LEGACY_129
         internal static readonly Type Rig = Api.GetType("CustomAvatar.Tracking.TrackingRig");
         internal static readonly Type Panel = Api.GetType("CustomAvatar.UI.SettingsViewController");
         internal static readonly MethodInfo RefreshNodes = Rig==null ? null :
             (Rig.GetMethod("UpdateNodeStates",BindingFlags.NonPublic|BindingFlags.Instance) ??
              Rig.GetMethod("UpdateActiveTransforms",BindingFlags.NonPublic|BindingFlags.Instance));
+#else
+        internal static readonly Type Panel = Api.GetType("CustomAvatar.UI.SettingsViewController");
+        internal static readonly Type Rig = typeof(CustomAvatar.Avatar.AvatarIK);
+        internal static readonly MethodInfo RefreshNodes = AccessTools.DeclaredMethod(Rig,"UpdateSolverTargets");
+#endif
         public string name => "Tracking";
         public object host => this;
         public string GetContent()
@@ -38,6 +44,7 @@ namespace Rycia.ExtendedTracking
             patches = new Harmony("Rycia.ExtendedTracking");
             try
             {
+#if !LEGACY_129
                 var input = Api.GetType("CustomAvatar.Player.VRPlayerInput", true);
                 if (Rig == null || Panel == null || AccessTools.Property(Rig, "calibrationMode") == null ||
                     RefreshNodes == null || AccessTools.Field(Panel, "_avatarsMenuTabs") == null)
@@ -47,6 +54,16 @@ namespace Rycia.ExtendedTracking
                         postfix: new HarmonyMethod(typeof(TrackerBridge),nameof(TrackerBridge.RememberPose)));
                 patches.Patch(AccessTools.DeclaredMethod(input, "TryGetTransform"),
                     postfix: new HarmonyMethod(typeof(Menu), nameof(Filter)));
+#else
+                var input = Api.GetType("CustomAvatar.Player.VRPlayerInputInternal",true);
+                if (Panel==null || RefreshNodes==null || AccessTools.Field(Panel,"_avatarsMenuTabs")==null)
+                    throw new MissingMemberException("Unsupported Custom Avatars layout");
+                patches.Patch(AccessTools.DeclaredMethod(typeof(CustomAvatar.Avatar.AvatarSpawner),"SpawnAvatar",
+                    new[]{typeof(CustomAvatar.Avatar.AvatarPrefab),typeof(IAvatarInput),typeof(Transform)}),
+                    postfix:new HarmonyMethod(typeof(TrackerBridge),nameof(TrackerBridge.RememberPose)));
+                patches.Patch(AccessTools.DeclaredMethod(input,"TryGetPose"),
+                    prefix:new HarmonyMethod(typeof(TrackerBridge),nameof(TrackerBridge.LegacyPose)));
+#endif
                 patches.Patch(AccessTools.DeclaredMethod(Panel, "DidActivate"),
                     prefix: new HarmonyMethod(typeof(Menu), nameof(AddTab)));
             }
@@ -98,6 +115,18 @@ namespace Rycia.ExtendedTracking
             Bridge.menu = this;
             foreach (var label in panel.GetComponentsInChildren<TMP_Text>(true))
             {
+                if (label.transform.IsChildOf(page.transform)) continue;
+#if LEGACY_129
+                if (label.text=="Automatic Calibration" || label.text=="Pelvis Offset" ||
+                    label.text=="Foot Offset" || label.text=="Waist Tracker Position" ||
+                    label.text=="Calibrate FBT on start" || label.text=="Bypass calibration" ||
+                    label.text=="Use automatic calibration")
+                {
+                    var row=label.transform.parent;
+                    if(row && row.GetComponentsInChildren<TMP_Text>(true).Length<=4)
+                        row.gameObject.SetActive(false);
+                }
+#endif
                 if (label.text == "Automatic Calibration (beta)") label.gameObject.SetActive(false);
                 if (label.text == "Calibration Mode")
                 {
@@ -105,8 +134,8 @@ namespace Rycia.ExtendedTracking
                     if (row && row.name.IndexOf("Dropdown", StringComparison.OrdinalIgnoreCase) >= 0)
                         row.gameObject.SetActive(false);
                 }
-                if (label.text != "Calibrate") continue;
-                var button = label.GetComponentInParent<Button>(true);
+                if (label.text != "Calibrate" && label.text != "Recalibrate") continue;
+                var button = Array.Find(label.GetComponentsInParent<Button>(true),b=>b);
                 if (!button) continue;
                 var buttons = button.transform.parent;
                 if (!buttons || buttons.GetComponentsInChildren<Button>(true).Length != 2) continue;

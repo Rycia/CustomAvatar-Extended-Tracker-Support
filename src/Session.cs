@@ -14,7 +14,9 @@ namespace Rycia.ExtendedTracking
         int lastButtons,buttonEvents;
         static readonly int MirrorLayer=(int)(typeof(CustomAvatar.Avatar.AvatarLayers).GetField("kMirror")?.GetValue(null)
             ?? CustomAvatar.Avatar.AvatarLayers.kOnlyInThirdPerson);
+#if !LEGACY_129
         static readonly string[] Keys = { "waist", "leftFoot", "rightFoot", "head" };
+#endif
 
         internal void Begin()
         {
@@ -38,7 +40,16 @@ namespace Rycia.ExtendedTracking
             message = "Cancelled. Previous pose kept.";
         }
 
+#if !LEGACY_129
+        bool HeadTracked => (bool)Get(headNode,"isTracking");
+        float EyeHeight => (float)Get(rig,"eyeHeight");
+        object Settings => Get(rig,"_settings");
         void SetMode(string mode) => Set(rig, "calibrationMode", Enum.Parse(Get(rig, "calibrationMode").GetType(), mode));
+#else
+        bool HeadTracked => legacyHeadTracked;
+        float EyeHeight => raw[10].position.y;
+        object Settings => Get(legacyInput,"_settings");
+#endif
 
         internal void ResetPose()
         {
@@ -47,7 +58,11 @@ namespace Rycia.ExtendedTracking
             try
             {
                 profile=null;
+#if !LEGACY_129
                 SetMode("None");
+#else
+                refreshBase=true;
+#endif
                 data.profiles.RemoveAll(x => x.avatar == avatarKey);
                 Save();
                 Detach();
@@ -89,7 +104,7 @@ namespace Rycia.ExtendedTracking
                 message = "Unstable pose. Try again.";
                 return;
             }
-            if ((previous & required) != required || !(bool)Get(headNode, "isTracking") ||
+            if ((previous & required) != required || !HeadTracked ||
                 Vector3.ProjectOnPlane(raw[10].forward, Vector3.up).sqrMagnitude < .5f)
             {
                 foreach (var sample in capture) sample.Clear();
@@ -123,7 +138,7 @@ namespace Rycia.ExtendedTracking
             if (!ready) return;
             capturing = false;
             var h = capture[10].mean;
-            float height = (float)Get(rig, "eyeHeight") + h.position.y - raw[10].position.y;
+            float height = EyeHeight + h.position.y - raw[10].position.y;
             // With both virtual feet, a shared vertical playspace shift cancels.
             // Ignore asymmetric feet and implausible floor estimates.
             if ((required & 0x300)==0x300)
@@ -143,7 +158,7 @@ namespace Rycia.ExtendedTracking
                 {
                     result.span=span;
                     float width=body.Width*2;
-                    float heightRatio=height/Mathf.Max(.4f,(float)Get(Get(Get(rig,"_settings"),"playerEyeHeight"),"value"));
+                    float heightRatio=height/Mathf.Max(.4f,(float)Get(Get(Settings,"playerEyeHeight"),"value"));
                     result.armFactor=Mathf.Clamp((span/heightRatio-width-.12f)/Mathf.Max(.1f,body.ArmSpan-width),.8f,1.25f);
                 }
                 else { message="Spread arms horizontally. Retry."; return; }
@@ -205,6 +220,7 @@ namespace Rycia.ExtendedTracking
 
         void CommitBase(Profile profile)
         {
+#if !LEGACY_129
             // Preserve calibration for absent roles and all saved manual poses.
             object store = Get(Get(rig, "_calibrationData"), "automaticCalibration");
             object eye = Get(Get(rig, "_settings"), "playerEyeHeight");
@@ -225,6 +241,12 @@ namespace Rycia.ExtendedTracking
                 Set(rig, "calibrationMode", oldMode);
                 throw;
             }
+#else
+            // The 5.3 input adapter consumes offsets directly. Leave the
+            // user's original automatic and manual calibration data intact.
+            Set(Get(Settings,"playerEyeHeight"),"value",Mathf.Clamp(profile.height+options.heightCm*.01f,.45f,2.7f));
+            refreshBase=true;
+#endif
         }
 
         void LateUpdate()
@@ -232,7 +254,11 @@ namespace Rycia.ExtendedTracking
             if (refreshBase && rig && avatar && previous >= 0)
             {
                 refreshBase = false;
+#if !LEGACY_129
                 try { Menu.RefreshNodes.Invoke(rig, null); }
+#else
+                try { Menu.RefreshNodes.Invoke(legacyIK, null); }
+#endif
                 catch (Exception error) { Failed(error); return; }
             }
             if (!visible)
