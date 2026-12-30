@@ -22,11 +22,11 @@ namespace Rycia.ExtendedTracking
 
         Quaternion? FootRotation(int side)
         {
-            if(!(Facing(8+side) is Quaternion facing) || !footAxes[side].HasValue) return null;
+            if(!(Facing(8+side) is Quaternion facing) || !bind.footAxes[side].HasValue) return null;
             var neutral=profile.physicalFoot[side];
             if(Mathf.Abs(Quaternion.Dot(neutral,neutral)-1)<.02f && PhysicalFoot(side) is Quaternion physical)
                 facing=origin.rotation*physical*neutral;
-            return facing*footAxes[side].Value;
+            return facing*bind.footAxes[side].Value;
         }
 
         int lastFootSignals=-1;
@@ -49,12 +49,12 @@ namespace Rycia.ExtendedTracking
             else
             {
                 var toes=side==0 ? avatar.references.leftToes : avatar.references.rightToes;
-                bool measure=toeChecks<3600 && toes && toes.parent==bone && toeLocal[side].HasValue;
-                if(measure) toePeak=Mathf.Max(toePeak,Quaternion.Angle(toes.localRotation,toeLocal[side].Value));
-                body.TrackedFoot(side,target,toeLocal[side]);
+                bool measure=toeChecks<3600 && toes && toes.parent==bone && bind.toeLocal[side].HasValue;
+                if(measure) toePeak=Mathf.Max(toePeak,Quaternion.Angle(toes.localRotation,bind.toeLocal[side].Value));
+                body.TrackedFoot(side,target,bind.toeLocal[side]);
                 if(measure)
                 {
-                    toeAfter=Mathf.Max(toeAfter,Quaternion.Angle(toes.localRotation,toeLocal[side].Value));
+                    toeAfter=Mathf.Max(toeAfter,Quaternion.Angle(toes.localRotation,bind.toeLocal[side].Value));
                     if(++toeChecks==120 || toeChecks==3600)
                         Debug.Log(Tag+$"Toe bend relative to authored foot pose, {toeChecks} samples, peak before {toePeak:F2} after {toeAfter:F2} deg");
                 }
@@ -71,6 +71,81 @@ namespace Rycia.ExtendedTracking
             var q=profile.neutral[role];
             if (!(Mathf.Abs(Quaternion.Dot(q,q)-1)<.02f)) return null;
             return origin.rotation*raw[role].rotation*q;
+        }
+
+        readonly StandingLegs stance=new StandingLegs();
+        int standingFrames;
+        float peakLift;
+
+        bool LowerTracker(int i) => profile!=null && valid[i] && (profile.mask & 1<<i)!=0;
+
+        bool Stand(float leg,float dt,bool torsoTracked)
+        {
+            var b=avatar.references;
+            if(!options.emulatedLegs || capturing || !rig || !avatarRoot || !b.pelvis || !b.spine || !b.head ||
+                !b.leftThigh || !b.rightThigh || !b.leftCalf || !b.rightCalf || !b.leftFoot || !b.rightFoot ||
+                !bind.pelvisBind.HasValue || !bind.footAxes[0].HasValue || !bind.footAxes[1].HasValue ||
+                !bind.landmarks[8].HasValue || !bind.landmarks[9].HasValue || bind.authoredHeight<=0 || body.LegLength+leg<.2f ||
+                LowerTracker(7) || LowerTracker(8) || LowerTracker(9) || LowerTracker(2) ||
+                LowerTracker(3) || LowerTracker(13) || LowerTracker(14))
+            {
+                stance.Reset();
+                return false;
+            }
+
+            var space=rig.transform.rotation;
+            var inverse=Quaternion.Inverse(space);
+            var up=space*Vector3.up;
+            var floor=rig.transform.position;
+            floor+=up*Vector3.Dot(avatarRoot.position-floor,up);
+            var eyes=inverse*(head.transform.position-floor);
+            var rest=(bind.landmarks[8].Value+bind.landmarks[9].Value)*(.5f*AvatarScale);
+            float ankle=Mathf.Clamp(ReferenceHeight+rest.y,.025f,.24f);
+            float lead=Mathf.Clamp(-rest.z,0,.18f);
+            if(originChanged)
+            {
+                stance.Reset();
+                originChanged=false;
+                Debug.Log(Tag+"Recentered emulated stance after tracking origin change");
+            }
+            if(!stance.Active) { standingFrames=0; peakLift=0; }
+            bool hands=leftGrip && rightGrip && solver.leftArm.target && solver.rightArm.target;
+            float toe=bind.toeReach>0 ? Mathf.Clamp(bind.toeReach*AvatarScale,.12f*body.LegLength,.28f*body.LegLength) : 0;
+            stance.Update(eyes,inverse*head.transform.rotation,ReferenceHeight,body.LegLength+leg,body.HipWidth,ankle,lead,dt,
+                hands ? inverse*(GripPoint(0)-floor) : (Vector3?)null,
+                hands ? inverse*(GripPoint(1)-floor) : (Vector3?)null,toe,options.hipShift);
+            var frame=space*stance.Hips.rotation;
+            body.Stand(floor+space*stance.Hips.position,frame*bind.pelvisBind.Value,torsoTracked,
+                space*stance.Torso,stance.CounterRoll,AvatarScale,
+                solver.spine.headTarget ? solver.spine.headTarget.position : (Vector3?)null,space*stance.Heading,leg);
+            for(int side=0;side<2;side++)
+            {
+                var step=stance.Foot(side);
+                var target=floor+space*step.position+up*ankle;
+                var rotation=space*step.rotation*bind.footAxes[side].Value;
+                body.Leg(side,target,rotation,space*stance.Heading,null,null,0,leg,dt,planted:!torsoTracked && body.BackReady);
+                // With a rigid back, an extreme full-height lean can exceed
+                // leg reach. Let only that heel rise, leaving the ball on
+                // the floor. Never apply this to a tracked foot or a swing.
+                if(!torsoTracked && body.BackReady && stance.Lift==0 && step.position.y==0)
+                {
+                    var foot=side==0 ? b.leftFoot : b.rightFoot;
+                    float gap=Vector3.Dot(foot.position-target,up);
+                    if(gap>.0001f)
+                        rotation=space*step.rotation*StandingLegs.ToePitch(gap,ankle,
+                            toe>0 ? toe : .19f*(body.LegLength+leg),out _)*bind.footAxes[side].Value;
+                }
+                body.TrackedFoot(side,rotation,bind.toeLocal[side]);
+            }
+            peakLift=Mathf.Max(peakLift,stance.Lift);
+            if(standingFrames<1800 && (++standingFrames==60 || standingFrames==1800))
+            {
+                var lateral=frame*Vector3.right;
+                float knees=Vector3.Dot(b.rightCalf.position-b.leftCalf.position,lateral);
+                float feet=Vector3.Dot(b.rightFoot.position-b.leftFoot.position,lateral);
+                Debug.Log(Tag+$"Emulated legs {standingFrames} frames, eyes {eyes.y:F3}/{ReferenceHeight:F3}, drop {stance.Drop:F3}, peak lift {peakLift:F3}, hip shift {options.hipShift:F0}%, authored back {body.BackReady}, ankle {ankle:F3}, knee spacing {knees:F3}, foot spacing {feet:F3} m");
+            }
+            return true;
         }
 
         void Finish()
@@ -93,13 +168,14 @@ namespace Rycia.ExtendedTracking
                 Quaternion rightRot=b.rightFoot ? b.rightFoot.rotation : Quaternion.identity;
                 if (waist.HasValue) AlignPelvis(hip);
                 float leg=Mathf.Clamp(options.legCm,-15,15)*.01f;
-                body.Proportions(leg,hip);
+                bool standing=Stand(leg,dt,chest.HasValue || Facing(11).HasValue);
+                if(!standing) body.Proportions(leg,hip);
                 for (int side=0;side<2;side++)
                 {
                     int i=side+2;
                     var foot=side==0?b.leftFoot:b.rightFoot;
                     var shin=Facing(13+side);
-                    if (foot && (shin.HasValue || leg!=0 || (options.fbt && profile!=null && (valid[i] || solver.spine.pelvisTarget ||
+                    if (!standing && foot && (shin.HasValue || leg!=0 || (options.fbt && profile!=null && (valid[i] || solver.spine.pelvisTarget ||
                         (side==0?solver.leftLeg.target:solver.rightLeg.target)))))
                     {
                         Vector3? hint=null;
@@ -115,7 +191,7 @@ namespace Rycia.ExtendedTracking
                     if(foot && FootRotation(side) is Quaternion tracked) LockRotation(foot,tracked,ref footBefore,side);
                     var target=side==0?solver.leftArm.target:solver.rightArm.target;
                     var grip=side==0?leftGrip:rightGrip;
-                    if (!grip || !target) continue;
+                    if (!grip || !target) { body.ResetElbow(side); continue; }
                     Vector3? shoulder=null;
                     int s=5+side;
                     if (valid[s] && positioned[s] && profile!=null && (profile.mask & 1<<s)!=0)
@@ -128,14 +204,18 @@ namespace Rycia.ExtendedTracking
                             Vector3.ClampMagnitude(profile.mount[side],.055f);
                     var center=GripPoint(side);
                     var offset=AuthoredGrip(grip,target);
-                    body.Arm(side,center,target.rotation,chest ?? hip,factor,options.shoulders,
-                        dt,true,shoulder,elbow,driver.Arms,options.shoulders ? LimbMath.Shoulder(options.shoulderStrength) : 0,offset,Facing(side));
+                    var armFrame=chest ?? hip;
+                    if(options.emulatedElbows && !elbow.HasValue && !chest.HasValue && !waist.HasValue &&
+                        b.chest && bind.chestBind.HasValue)
+                        armFrame=b.chest.rotation*Quaternion.Inverse(bind.chestBind.Value);
+                    body.Arm(side,center,target.rotation,armFrame,factor,options.shoulders,
+                        dt,true,shoulder,elbow,driver.Arms,options.shoulders ? LimbMath.Shoulder(options.shoulderStrength) : 0,offset,Facing(side),options.emulatedElbows);
                     CheckGrip(side,grip,target,side==0?b.leftHand:b.rightHand,center,offset);
                 }
                 // The headset supplies absolute orientation, including pitch
                 // past the neck solver limit. Keep the solved eye position.
                 if(b.head && solver.spine.headTarget)
-                    LockRotation(b.head,head.transform.rotation*headBind,ref headBefore);
+                    LockRotation(b.head,head.transform.rotation*bind.headBind,ref headBefore);
                 if(endpointFrames<1800 && (++endpointFrames==60 || endpointFrames==1800))
                     Debug.Log(Tag+$"Rotation over {endpointFrames} frames, peak before head {headBefore:F2} foot {footBefore:F2}, after {endpointAfter:F2} deg. Physical feet {PhysicalFoot(0).HasValue}/{PhysicalFoot(1).HasValue}");
                 // Sample the final pose, independent of Unity LateUpdate ordering.
@@ -164,13 +244,13 @@ namespace Rycia.ExtendedTracking
             float hip=body.HipWidth;
             int side=sign<0?0:1;
             Vector3 p;
-            if (i<landmarks.Length && landmarks[i].HasValue)
+            if (i<bind.landmarks.Length && bind.landmarks[i].HasValue)
             {
-                p=landmarks[i].Value*AvatarScale;
+                p=bind.landmarks[i].Value*AvatarScale;
                 if (i==7) p.y+=extra;
                 if (i==2 || i==3)
                 {
-                    var foot=landmarks[i+6];
+                    var foot=bind.landmarks[i+6];
                     float lower=foot.HasValue ? Vector3.Distance(p,foot.Value*AvatarScale) : body.LegLength*.5f;
                     p.y+=extra*Mathf.Clamp01(lower/Mathf.Max(.01f,body.LegLength));
                 }
@@ -184,7 +264,7 @@ namespace Rycia.ExtendedTracking
             {
                 float factor=body.ArmScale(side,(calibration ?? profile)?.armFactor ?? 1,options.armCm);
                 float length=i<2 ? body.UpperArmLength(side) : i>=15 ? body.ArmLength(side) : 0;
-                var pivot=landmarks[side+5]*AvatarScale ?? new Vector3(sign*shoulder,-ArmDrop(side),0);
+                var pivot=bind.landmarks[side+5]*AvatarScale ?? new Vector3(sign*shoulder,-ArmDrop(side),0);
                 p=pivot+Vector3.right*(sign*length*factor);
             }
             return head.transform.position+Flat(head.transform.rotation)*p;

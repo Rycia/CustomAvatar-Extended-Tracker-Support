@@ -11,7 +11,7 @@ if ([long]$Matches[3] -gt 65534) { throw 'Build number exceeds the .NET assembly
 $version = $manifest.version
 $id = $manifest.id
 $managed = Join-Path $GamePath 'Beat Saber_Data/Managed'
-$refs = 'mscorlib','System','System.Core','netstandard','IPA.Loader','UnityEngine','UnityEngine.CoreModule','Unity.InputSystem','UnityEngine.UI','Unity.TextMeshPro','UnityEngine.PhysicsModule','HMLib','UnityEngine.XRModule','UnityEngine.AnimationModule','Newtonsoft.Json','System.Runtime' |
+$refs = 'mscorlib','System','System.Core','netstandard','IPA.Loader','UnityEngine','UnityEngine.CoreModule','Unity.InputSystem','UnityEngine.UI','Unity.TextMeshPro','UnityEngine.PhysicsModule','HMLib','UnityEngine.XRModule','UnityEngine.SubsystemsModule','UnityEngine.AnimationModule','Newtonsoft.Json','System.Runtime' |
     ForEach-Object { "/r:$managed/$_.dll" }
 $refs += "/r:$GamePath/Libs/FinalIK.dll","/r:$GamePath/Libs/0Harmony.dll","/r:$GamePath/Plugins/CustomAvatar.dll","/r:$GamePath/Plugins/BSML.dll"
 $sdk = dotnet --list-sdks | Select-Object -Last 1
@@ -19,7 +19,7 @@ if ($sdk -notmatch '^([^ ]+) \[(.+)\]') { throw 'Install the .NET SDK first.' }
 $csc = Join-Path $Matches[2] "$($Matches[1])/Roslyn/bincore/csc.dll"
 $dist = "$PSScriptRoot/dist"
 New-Item -ItemType Directory "$dist/Plugins" -Force | Out-Null
-$zip = "$dist/$id-$releaseVersion-bs$($manifest.gameVersion).zip"
+$zip = "$dist/$id-$releaseVersion-bs$($manifest.gameVersion)-1.43.0.zip"
 $stage = New-Item -ItemType Directory -Path "$dist/build-$([guid]::NewGuid())"
 $dll = Join-Path $stage.FullName "$id.dll"
 $info = Join-Path $stage.FullName 'AssemblyInfo.g.cs'

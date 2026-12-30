@@ -12,6 +12,8 @@ namespace Rycia.ExtendedTracking
         StartGate gate;
         bool waiting;
         int lastButtons,buttonEvents;
+        static readonly int MirrorLayer=(int)(typeof(CustomAvatar.Avatar.AvatarLayers).GetField("kMirror")?.GetValue(null)
+            ?? CustomAvatar.Avatar.AvatarLayers.kOnlyInThirdPerson);
         static readonly string[] Keys = { "waist", "leftFoot", "rightFoot", "head" };
 
         internal void Begin()
@@ -87,7 +89,7 @@ namespace Rycia.ExtendedTracking
                 message = "Unstable pose. Try again.";
                 return;
             }
-            if ((previous & required) != required || !(bool)Get(head, "isTracking") ||
+            if ((previous & required) != required || !(bool)Get(headNode, "isTracking") ||
                 Vector3.ProjectOnPlane(raw[10].forward, Vector3.up).sqrMagnitude < .5f)
             {
                 foreach (var sample in capture) sample.Clear();
@@ -230,7 +232,7 @@ namespace Rycia.ExtendedTracking
             if (refreshBase && rig && avatar && previous >= 0)
             {
                 refreshBase = false;
-                try { rig.GetType().GetMethod("UpdateNodeStates", Flags).Invoke(rig, null); }
+                try { Menu.RefreshNodes.Invoke(rig, null); }
                 catch (Exception error) { Failed(error); return; }
             }
             if (!visible)
@@ -312,7 +314,7 @@ namespace Rycia.ExtendedTracking
                 var dot = points[i] = GameObject.CreatePrimitive(PrimitiveType.Sphere);
                 dot.name = k == 0 ? "FBT sensor" : "FBT joint";
                 dot.transform.SetParent(transform, false);
-                dot.layer = CustomAvatar.Avatar.AvatarLayers.kMirror;
+                dot.layer = MirrorLayer;
                 dot.transform.localScale = Vector3.one * (k == 0 ? .047f : .028f);
                 var collider = dot.GetComponent<Collider>();
                 collider.enabled = false;

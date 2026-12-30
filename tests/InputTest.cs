@@ -9,6 +9,7 @@ namespace Rycia.ExtendedTracking
         public static void Install(TrackerBridge bridge) {}
         public static void Remove() {}
         public static System.Type Rig;
+        public static System.Reflection.MethodInfo RefreshNodes;
         public GameObject page;
         public void Refresh(string a, string b) {}
     }

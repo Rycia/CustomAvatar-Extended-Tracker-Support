@@ -1,8 +1,8 @@
 # CustomAvatar Extended Tracker Support
 
 [![Download](https://img.shields.io/github/v/release/Rycia/CustomAvatar-Extended-Tracker-Support?label=Download&color=167c68)](https://github.com/Rycia/CustomAvatar-Extended-Tracker-Support/releases/latest)
-![Beat Saber](https://img.shields.io/badge/Beat_Saber-PC_1.43.0-2266bb)
-![Custom Avatars](https://img.shields.io/badge/Custom_Avatars-5.4.13-7046ab)
+![Beat Saber](https://img.shields.io/badge/Beat_Saber-PC_1.37.1--1.43.0-2266bb)
+![Custom Avatars](https://img.shields.io/badge/Custom_Avatars-5.4.x-7046ab)
 [![License](https://img.shields.io/badge/license-MIT-444)](LICENSE)
 
 Give your Beat Saber avatar more of your real movement. Guide its elbows and knees with tracker positions and turn its chest with your torso. Shoulders can follow real trackers or move with your reach. Every body tracker is optional.
@@ -27,9 +27,25 @@ With a headset, two controllers, waist and both feet as the usual six points, th
 
 Each side works independently. A single left elbow tracker can be your seventh point. On an avatar with no upper chest bone, an upper chest signal can guide the chest. A spine input is separate.
 
+## Compatibility
+
+One DLL covers these tested PC versions. Use the dependencies for your own game version. The ZIP contains only Extended Tracker Support.
+
+| Beat Saber | Custom Avatars | BSML | SiraUtil |
+| --- | --- | --- | --- |
+| 1.37.1 | 5.4.1 | 1.11.4 | 3.1.11 |
+| 1.39.1 | 5.4.6 | 1.12.4 | 3.1.14 |
+| 1.40.8 | 5.4.10 | 1.12.5 | 3.2.1 |
+| 1.41.1 | 5.4.13 | 1.14.1 | 3.4.0 rebuilt for 1.41.1 |
+| 1.43.0 | 5.4.13 | 1.14.1 | 3.4.0 |
+
+**Beat Saber 1.41.1** needs particular care. The test instance used a [local build of SiraUtil 3.4.0 for 1.41.1](https://github.com/Rycia/BS-Face-Tracking/blob/main/docs/Compatibility.md#beat-saber-1411). The standard 1.42 build looks for UnityXRHelper in a different assembly. First verify that Custom Avatars can load your avatar on its own.
+
+**Beat Saber 1.29.1** is outside this release. Custom Avatars 5.3.2 uses a different tracking API and the game lacks the Unity Input System required by this DLL.
+
 ## Install with BSManager
 
-1. Select your **PC Beat Saber 1.43.0** instance. Install BSIPA, [Custom Avatars 5.4.13](https://github.com/nicoco007/BeatSaberCustomAvatars/releases), and its dependencies, including FinalIK and OpenXR Tracker Profiles. Run the modded game once, then close it.
+1. Select a [tested PC instance](#compatibility). Install BSIPA, BSML, [Custom Avatars](https://github.com/nicoco007/BeatSaberCustomAvatars/releases) and its dependencies, including FinalIK. For native OpenXR tracker roles, install OpenXR Tracker Profiles where available. Run the modded game once, then close it.
 2. On the [latest release](https://github.com/Rycia/CustomAvatar-Extended-Tracker-Support/releases/latest), download the ZIP beginning with `CustomAvatarExtendedTrackerSupport-`. GitHub's **Source code** downloads do not contain the DLL.
 3. [Drag the release ZIP onto the Mods tab](https://github.com/Zagrios/bs-manager/wiki/install-mods-on-your-version) for that instance. For manual installation, extract it into the game folder containing `Beat Saber.exe`.
 4. Check that `Plugins/CustomAvatarExtendedTrackerSupport.dll` exists. Remove any earlier `Sombre11.dll` prototype from that instance before launching.
@@ -49,6 +65,24 @@ The pose measures eye height and controller span. With a calibrated waist tracke
 
 Settings and per-avatar poses live in `UserData/ExtendedTrackers.json`. Calibration also updates Custom Avatars’ automatic offsets and player eye height. Manual records are retained. **Reset** clears the current extension profile. Recalibrate after moving straps or changing assignments.
 
+### Elbows without trackers
+
+**Emulated elbows** is on by default and works with just the headset and controllers, including when full-body tracking is off. Each arm uses its own tracker once calibrated and available. If the signal drops, the estimate takes over on that side. Turn the option off to use the previous bend behavior for untracked arms. **Arms strength** controls the contribution from actual trackers.
+
+The estimate uses the torso, reach and hand direction. Turning your palm mostly rolls the forearm. Shoulder motion follows its existing slider. The solver can steer the elbow around an approximate rib cage, but cannot infer an exact elbow pose or guarantee clearance for every avatar. In a conflicting pose it prioritizes a stable bend and the existing hand target within the arm's reach.
+
+### Legs without trackers
+
+**Emulated legs** is on by default, including with full-body tracking off. Your feet stay planted during glances and small dodges. Lowering your headset bends your knees forward and shifts your hips back. The hips turn smoothly while the feet take alternating steps. Hold a lean and the feet will step back under you. Larger leans trigger a quicker response, with a small neutral zone for natural sway. XR origin changes, room adjustments and abrupt space-drag jumps reset the stance immediately. Gradual space changes use the same timing as a lean. The estimate assumes standing play and treats a low headset as a squat, including when seated.
+
+A relaxed pair of hands helps distinguish a glance from a turn. The headset supplies the stepping direction. Turning both hands together around your body can twist the chest while your head and feet stay forward. A short motion filter rejects ordinary cuts and holds a twist through brief tracking noise. A slow paired swing can still look like a stretch. Untracked torso segments keep their scaled rest lengths during motion, including any leg/torso length adjustment. If a deep lean at full height exceeds leg reach, the heel can lift to keep the toes in contact.
+
+**Hip shift** controls pelvic tilt as you transfer your weight. It defaults to 50%. Set it to zero to keep the hips level. Gradually raising your heels lets you stand on tiptoe before the feet lift. In a jump, the toes point down and ease back to neutral on landing.
+
+The shoulders counterbalance side leans, and longer steps shift weight and roll the foot from push-off to landing. Raising the headset above standing height lifts both feet, including during upward space drag. Small height changes are ignored to keep the feet grounded during normal play.
+
+A calibrated waist, knee, ankle or foot signal returns the lower body to the tracked solver. Turn off **Emulated legs** in **Tracking** to restore the previous untracked behavior.
+
 ### Tracker assignment
 
 Leave **Automatic** for normal setups. Under **Tracker assignment**, select a body joint, browse with **Previous** or **Next**, then choose **Assign**. For example, map the Camera slot to UpperChest. **Automatic** restores the default for that joint. Recalibrate after a change. An explicit source takes precedence over its default destination.
@@ -64,7 +98,7 @@ Leave **Automatic** for normal setups. Under **Tracker assignment**, select a bo
 - Requires a Custom Avatars VRIK rig with the relevant bones. A missing chest bone skips chest control without disabling the limbs. Static avatars and rigs without AvatarIK cannot use these goals.
 - Elbows and knees guide the direction of the joint bend. Bone lengths and the other IK targets still constrain the final pose. The torso uses bounded pitch and yaw with a roll offset. Shoulder sensors guide the corresponding clavicle when available. The shoulder motion slider defaults to 25%. Set it to zero to turn off the extra shoulder movement.
 - Uses OpenXR tracker roles exposed through OpenXR Tracker Profiles. A stream that only sends OSC or VMC data needs a separate way to expose those devices to OpenXR.
-- This preview targets Beat Saber 1.43.0. Simulated device and motion tests do not verify live SteamVR, avatar fit, timing or menu layout.
+- Desktop checks cover avatar binding, the Tracking tab, mirror, calibration arming and solver updates on the listed versions. Headset tracking, timing and avatar fit still need in-VR verification.
 
 ## Troubleshooting
 
@@ -76,10 +110,10 @@ For [bug reports](https://github.com/Rycia/CustomAvatar-Extended-Tracker-Support
 
 ## Build and test
 
-With a .NET SDK and PowerShell 7 installed, run this from a checkout with access to a modded game instance.
+With a .NET SDK and PowerShell 7 installed, build against the oldest tested modded instance (1.37.1) to reproduce the shared release.
 
 ```powershell
-./build.ps1 -GamePath 'D:\Games\Beat Saber'
+./build.ps1 -GamePath 'D:\BSManager\BSInstances\1.37.1'
 ```
 
 The script reads the instance's managed references and FinalIK, then writes the DLL and release ZIP under `dist/`. It does not install anything. For the solver checks, place `src/LimbMath.cs`, `src/ExtraGoals.cs`, `src/Calibration.cs`, `tests/CalibrationTests.cs` and `tests/RoleTests.cs` in a Unity 2021.3 editor test project with FinalIK installed and run `-executeMethod RoleTests.Run` and `-executeMethod CalibrationTests.Run` in separate batch runs.

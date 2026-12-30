@@ -21,6 +21,9 @@ namespace Rycia.ExtendedTracking
         internal static readonly Assembly Api = typeof(IAvatarsMenuTab).Assembly;
         internal static readonly Type Rig = Api.GetType("CustomAvatar.Tracking.TrackingRig");
         internal static readonly Type Panel = Api.GetType("CustomAvatar.UI.SettingsViewController");
+        internal static readonly MethodInfo RefreshNodes = Rig==null ? null :
+            (Rig.GetMethod("UpdateNodeStates",BindingFlags.NonPublic|BindingFlags.Instance) ??
+             Rig.GetMethod("UpdateActiveTransforms",BindingFlags.NonPublic|BindingFlags.Instance));
         public string name => "Tracking";
         public object host => this;
         public string GetContent()
@@ -37,8 +40,11 @@ namespace Rycia.ExtendedTracking
             {
                 var input = Api.GetType("CustomAvatar.Player.VRPlayerInput", true);
                 if (Rig == null || Panel == null || AccessTools.Property(Rig, "calibrationMode") == null ||
-                    AccessTools.Method(Rig, "UpdateNodeStates") == null || AccessTools.Field(Panel, "_avatarsMenuTabs") == null)
+                    RefreshNodes == null || AccessTools.Field(Panel, "_avatarsMenuTabs") == null)
                     throw new MissingMemberException("Unsupported Custom Avatars layout");
+                if (RefreshNodes.Name=="UpdateActiveTransforms")
+                    patches.Patch(AccessTools.DeclaredMethod(typeof(CustomAvatar.Avatar.AvatarSpawner),"SpawnAvatar"),
+                        postfix: new HarmonyMethod(typeof(TrackerBridge),nameof(TrackerBridge.RememberPose)));
                 patches.Patch(AccessTools.DeclaredMethod(input, "TryGetTransform"),
                     postfix: new HarmonyMethod(typeof(Menu), nameof(Filter)));
                 patches.Patch(AccessTools.DeclaredMethod(Panel, "DidActivate"),
@@ -170,6 +176,11 @@ namespace Rycia.ExtendedTracking
                 Debug.Log("[ExtendedTrackers] Calibration style "+style);
             }
         }
+        public float HipShift
+        {
+            get => O.hipShift;
+            set { O.hipShift = Mathf.Clamp(value,0,100); Bridge.Save(); }
+        }
         public float ShoulderStrength
         {
             get => O.shoulders ? O.shoulderStrength : 0;
@@ -188,6 +199,8 @@ namespace Rycia.ExtendedTracking
         public bool Role14 { get => IsOn(14); set => Toggle(14, value); }
         public bool Role12 { get => IsOn(12); set => Toggle(12, value); }
         public bool Master { get => O.fbt; set { O.fbt = value; Bridge.Cancel(); Bridge.Save(); } }
+        public bool EmulatedLegs { get => O.emulatedLegs; set { O.emulatedLegs = value; Bridge.Save(); } }
+        public bool EmulatedElbows { get => O.emulatedElbows; set { O.emulatedElbows = value; Bridge.Save(); } }
         public bool Markers { get => O.markers; set { O.markers = value; Bridge.Save(); } }
         public bool Enabled { get => O.enabled; set { O.enabled = value; Bridge.Save(); } }
         public bool Adaptive { get => O.adaptive; set { O.adaptive = value; Bridge.Save(); } }

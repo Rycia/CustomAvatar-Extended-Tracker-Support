@@ -78,7 +78,9 @@ namespace Rycia.ExtendedTracking
         internal Options options => data.settings;
         static string FileName => Path.Combine(Application.dataPath, "..", "UserData", "ExtendedTrackers.json");
         internal Menu menu;
-        Component rig, head;
+        Component rig;
+        object headNode;
+        Transform head;
         Transform origin;
         VRIK avatar;
         IKSolverVR solver;
@@ -149,6 +151,19 @@ namespace Rycia.ExtendedTracking
 
         ForearmSkin forearmSkin;
 
+        // Tracking nodes changed from plain objects to MonoBehaviours.
+        static Transform NodeTransform(object node) => node is Component c ? c.transform : (Transform)Get(node,"transform");
+
+        Transform GripView(string name)
+        {
+            var node=Get(rig,name);
+            // 5.4.1 exposes only the offset parent, intermediate versions
+            // call it controllerOffset, and newer ones expose viewTransform.
+            var type=node.GetType();
+            var view=type.GetProperty("viewTransform",Flags) ?? type.GetProperty("controllerOffset",Flags);
+            return view!=null ? (Transform)view.GetValue(node) : ((Transform)Get(rig,name+"Offset")).parent;
+        }
+
         void Update()
         {
             body?.Restore();
@@ -159,30 +174,36 @@ namespace Rycia.ExtendedTracking
             retry = Time.unscaledTime + .5f;
             try
             {
-                rig = FindFirstObjectByType(Menu.Rig) as Component;
+                rig = FindObjectOfType(Menu.Rig) as Component;
                 if (!rig) return;
                 object current = Get(Get(rig, "_playerAvatarManager"), "currentlySpawnedAvatar");
                 if (!(current is Component player) || !player) return;
-                var ik = Get(player, "ik") as VRIK;
+                var wrapper = Get(player, "ik") as Component;
+                if (!wrapper) return;
+                // Older Custom Avatars wraps a separate VRIK instance.
+                var ik = wrapper as VRIK ?? Get(wrapper,"_vrik") as VRIK;
                 if (!ik || !ik.isActiveAndEnabled || ik.solver == null || !ik.solver.initiated) return;
                 origin = (Transform)Get(rig, "fullBodyTracking");
-                head = (Component)Get(rig, "head");
+                headNode = Get(rig,"head");
+                head = NodeTransform(headNode);
                 if (!origin || !head) return;
                 avatar = ik;
                 solver = ik.solver;
                 driver = new ExtraGoals(solver, avatar.references, transform);
-                avatarKey = (string)Get(Get(rig, "_playerAvatarManager"), "currentAvatarFileName") ?? avatar.name;
-                baseNodes[0] = (Component)Get(rig, "pelvis");
-                baseNodes[1] = (Component)Get(rig, "leftFoot");
-                baseNodes[2] = (Component)Get(rig, "rightFoot");
+                var manager=Get(rig,"_playerAvatarManager");
+                avatarKey = manager.GetType().GetProperty("currentAvatarFileName",Flags)?.GetValue(manager) as string
+                    ?? Get(Get(player,"prefab"),"fileName") as string ?? avatar.name;
+                baseNodes[0] = NodeTransform(Get(rig,"pelvis"));
+                baseNodes[1] = NodeTransform(Get(rig,"leftFoot"));
+                baseNodes[2] = NodeTransform(Get(rig,"rightFoot"));
                 refreshBase = true;
                 body = new Body(avatar.references,player.GetComponentInChildren<Animator>(true));
                 ReadAvatarPose((CustomAvatar.Avatar.SpawnedAvatar)player);
                 forearmSkin=new ForearmSkin();
                 forearmSkin.Attach(avatar.references);
                 body.Twist=forearmSkin;
-                leftGrip = (Transform)Get(Get(rig,"leftHand"),"viewTransform");
-                rightGrip = (Transform)Get(Get(rig,"rightHand"),"viewTransform");
+                leftGrip = GripView("leftHand");
+                rightGrip = GripView("rightHand");
                 leftController=leftGrip.GetComponentInParent<VRController>();
                 rightController=rightGrip.GetComponentInParent<VRController>();
                 LogControllerBindings();
@@ -200,6 +221,7 @@ namespace Rycia.ExtendedTracking
                     for (int i = 4; i < 7; i++)
                         if ((profile.mask & 1 << i) != 0) Align(i, profile.alignment[i - 4]);
                 }
+                WatchOrigin();
                 solver.OnPreUpdate += Drive;
                 solver.OnPostUpdate += Finish;
                 Debug.Log(Tag + "Attached to " + avatar.name);
@@ -377,6 +399,7 @@ namespace Rycia.ExtendedTracking
 
         void Detach()
         {
+            UnwatchOrigin();
             if (solver != null) { solver.OnPreUpdate -= Drive; solver.OnPostUpdate -= Finish; }
             body?.Restore();
             forearmSkin?.Dispose();

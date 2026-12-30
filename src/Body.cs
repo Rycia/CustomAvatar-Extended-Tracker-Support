@@ -20,12 +20,15 @@ namespace Rycia.ExtendedTracking
         readonly Transform[] bones;
         readonly Pose[] saved;
         bool changed;
+        readonly ElbowEstimator[] elbows={new ElbowEstimator(),new ElbowEstimator()};
+        Vector3 shoulderCenter;
+        internal void ResetElbow(int side) => elbows[side].Reset();
         readonly float[] kneeAngle = new float[2], shoulderLift = new float[2], shoulderReach = new float[2];
         readonly float[] kneeRadius=new float[2], elbowAngle=new float[2], armRoll=new float[2];
         readonly Vector3[] upperBack=new Vector3[2], lowerBack=new Vector3[2], handBack=new Vector3[2];
         readonly Vector3[] thighRight=new Vector3[2], calfRight=new Vector3[2];
         readonly Quaternion[] footBind=new Quaternion[2];
-        readonly Vector3[] palm = new Vector3[2];
+        readonly Vector3[] palm = new Vector3[2], handAxis = new Vector3[2];
         readonly float[] lengths = new float[8];
         readonly float scale;
         readonly float eyeHeight,width,hipWidth,footHeight;
@@ -119,6 +122,7 @@ namespace Rycia.ExtendedTracking
                     upperBack[side]=bind[a].MultiplyVector(back).normalized;
                     lowerBack[side]=bind[m].MultiplyVector(back).normalized;
                     handBack[side]=bind[w].MultiplyVector(back).normalized;
+                    handAxis[side]=bind[w].MultiplyVector(across).normalized;
                 }
                 if (lowerBack[0].sqrMagnitude>.5f && lowerBack[1].sqrMagnitude>.5f &&
                     calfRight[0].sqrMagnitude>.5f && calfRight[1].sqrMagnitude>.5f) return;
@@ -139,6 +143,7 @@ namespace Rycia.ExtendedTracking
 
         public void Snapshot()
         {
+            shoulderCenter=(b.leftUpperArm.position+b.rightUpperArm.position)*.5f;
             for (int i=0;i<bones.Length;i++)
                 if (bones[i]) saved[i]=new Pose(bones[i].localPosition,bones[i].localRotation);
             changed=true;
@@ -171,6 +176,105 @@ namespace Rycia.ExtendedTracking
             if(weight<=0) return hip;
             return Quaternion.RotateTowards(Quaternion.identity,Quaternion.FromToRotation(axis,target),
                 System.Math.Min(40,angle)*weight)*hip;
+        }
+
+        // World-space solver output can fold the spine abruptly when the
+        // stock feet start stepping. Build the untracked trunk from authored
+        // local landmarks, keeping the actual head target as the anchor.
+        readonly Pose[] restBack=new Pose[6];
+        internal bool BackReady { get; private set; }
+        public void ReadStandingPose(Transform root,Transform pelvis,Transform spine,Transform chest,
+            Transform high,Transform neck,Transform head)
+        {
+            ReadStandingPose(CaptureStandingPose(root,pelvis,spine,chest,high,neck,head));
+        }
+
+        internal static Pose?[] CaptureStandingPose(Transform root,params Transform[] joints)
+        {
+            var pose=new Pose?[joints.Length];
+            var inverse=Quaternion.Inverse(root.rotation);
+            for(int i=0;i<joints.Length;i++)
+                if(joints[i]) pose[i]=new Pose(root.InverseTransformPoint(joints[i].position),inverse*joints[i].rotation);
+            return pose;
+        }
+
+        internal void ReadStandingPose(Pose?[] pose)
+        {
+            BackReady=false;
+            if(pose==null) return;
+            for(int i=0;i<restBack.Length;i++)
+            {
+                if(!bones[i]) continue;
+                if(!pose[i].HasValue) return;
+                restBack[i]=pose[i].Value;
+            }
+            BackReady=restBack[5].position.y>restBack[0].position.y;
+        }
+
+        void PlaceBack(Quaternion torso,Vector3 head,float scale,float balance,Quaternion heading,float legAdjustment)
+        {
+            var up=torso*Vector3.up;
+            var offset=head-b.pelvis.position;
+            var back=(restBack[5].position-restBack[0].position)*scale-Vector3.up*legAdjustment;
+            var rest=torso*back;
+            // Crouch depth is already handled by the legs. A low head
+            // should not flip the back direction or force a forward fold.
+            var axis=Vector3.ProjectOnPlane(offset,up)+up*Mathf.Max(rest.magnitude*.5f,Vector3.Dot(offset,up));
+            var lean=Quaternion.RotateTowards(Quaternion.identity,Quaternion.FromToRotation(rest,axis),32);
+            var frame=Quaternion.AngleAxis(balance,torso*Vector3.forward)*lean*torso;
+            // Build down from the head. The predicted hip point guides the
+            // lean, but any remaining reach error moves the pelvis as a unit
+            // instead of lengthening the lumbar joints. Only the player's
+            // explicit leg/torso trim changes the authored proportions.
+            b.pelvis.position=head-frame*back;
+            int anchor=b.chest ? 2 : b.neck ? 4 : 1;
+            float span=Mathf.Max(.001f,restBack[anchor].position.y-restBack[0].position.y);
+            for(int i=1;i<=4;i++)
+            {
+                if(!bones[i]) continue;
+                var p=restBack[i];
+                float share=Mathf.Clamp01((p.position.y-restBack[0].position.y)/span);
+                var local=(p.position-restBack[5].position)*scale+Vector3.up*(legAdjustment*(1-share));
+                var point=head+frame*local;
+                // Share axial twist between the lower spine and the chest.
+                var rotation=i==1 && b.chest ? frame*Quaternion.Inverse(torso)*
+                    Quaternion.Slerp(heading,torso,Mathf.Clamp(share,.25f,.65f)) : frame;
+                bones[i].SetPositionAndRotation(point,rotation*p.rotation);
+            }
+        }
+
+        // Move the thigh sockets as a pair. Swing the back toward the solved
+        // head. Keep the chest-to-head chain rigid so discrepancies between
+        // predicted and solved hip height cannot shorten the neck.
+        public void Stand(Vector3 sockets,Quaternion pelvis,bool torsoTracked,
+            Quaternion? torso=null,float counterRoll=0,float scale=0,Vector3? headTarget=null,Quaternion? heading=null,float legAdjustment=0)
+        {
+            var head=new Pose(b.head.position,b.head.rotation);
+            var spine=new Pose(b.spine.position,b.spine.rotation);
+            // Discard any residual tracked knee swivel on handover.
+            kneeAngle[0]=kneeAngle[1]=kneeRadius[0]=kneeRadius[1]=0;
+            var pivot=b.pelvis.position;
+            b.pelvis.rotation=pelvis;
+            b.pelvis.position+=sockets-(b.leftThigh.position+b.rightThigh.position)*.5f;
+            if(!torsoTracked && BackReady && torso.HasValue && scale>0)
+            {
+                var target=headTarget ?? head.position;
+                PlaceBack(torso.Value,target,scale,counterRoll,heading ?? torso.Value,legAdjustment);
+                b.head.SetPositionAndRotation(target,head.rotation);
+                shoulderCenter=(b.leftUpperArm.position+b.rightUpperArm.position)*.5f;
+                return;
+            }
+            var swing=torsoTracked ? Quaternion.identity : Quaternion.RotateTowards(Quaternion.identity,
+                Quaternion.FromToRotation(head.position-pivot,head.position-b.pelvis.position),32);
+            b.spine.SetPositionAndRotation(b.pelvis.position+swing*(spine.position-pivot),swing*spine.rotation);
+            var residual=head.position-b.head.position;
+            var anchor=b.chest ? b.chest : b.neck ? b.neck : b.spine;
+            float length=Mathf.Max(.01f,Vector3.Distance(b.pelvis.position,anchor.position));
+            float share=Mathf.Clamp01(Vector3.Distance(pivot,spine.position)/length);
+            b.spine.position+=residual*share;
+            anchor.position+=head.position-b.head.position;
+            b.head.SetPositionAndRotation(head.position,head.rotation);
+            shoulderCenter=(b.leftUpperArm.position+b.rightUpperArm.position)*.5f;
         }
 
         public void Proportions(float metres,Quaternion? pelvis=null)
@@ -226,7 +330,7 @@ namespace Rycia.ExtendedTracking
         }
 
         public void Leg(int side,Vector3 foot,Quaternion rot,Quaternion basis,Vector3? sensor,
-            Quaternion? orientation,float influence,float adjustment,float dt,Quaternion? shinFacing=null)
+            Quaternion? orientation,float influence,float adjustment,float dt,Quaternion? shinFacing=null,bool planted=false)
         {
             int j=14+side*3, k=4+side*2;
             var thigh=bones[j]; var knee=bones[j+1]; var ankle=bones[j+2];
@@ -276,7 +380,16 @@ namespace Rycia.ExtendedTracking
             kneeAngle[side]=Mathf.MoveTowards(kneeAngle[side],
                 Mathf.Lerp(kneeAngle[side],desired,1-Mathf.Exp(-responsiveness*dt)),360*dt);
             float factor=1+adjustment/Mathf.Max(.01f,Length(k)+Length(k+1));
-            factor*=LimbMath.BendScale(Vector3.Distance(thigh.position,foot),Length(k)*factor,Length(k+1)*factor,kneeRadius[side]);
+            float endpointDistance=Vector3.Distance(thigh.position,foot);
+            if(planted)
+            {
+                // The pelvis follows the rigid back. Keep the resting knee
+                // bend through small weight shifts, with the same 3.5% cap
+                // used for tracked knee clearance. Release unreachable plants.
+                float relaxed=(Length(k)+Length(k+1))*factor*.997f;
+                factor*=Mathf.Clamp(endpointDistance/Mathf.Max(.01f,relaxed),1,1.035f);
+            }
+            else factor*=LimbMath.BendScale(endpointDistance,Length(k)*factor,Length(k+1)*factor,kneeRadius[side]);
             var pole=Quaternion.AngleAxis(kneeAngle[side],axis)*forward;
             Solve(thigh,knee,ankle,foot,rot,Length(k)*factor,Length(k+1)*factor,pole,1);
             if (calfRight[side].sqrMagnitude<.5f) return;
@@ -317,7 +430,7 @@ namespace Rycia.ExtendedTracking
 
         public void Arm(int side,Vector3 grip,Quaternion rotation,Quaternion facing,float factor,bool emulate,
             float dt,bool centerPalm=true,Vector3? shoulderMotion=null,Vector3? tracker=null,
-            float influence=1,float strength=.25f,Vector3? authoredGrip=null,Quaternion? elbowFacing=null)
+            float influence=1,float strength=.25f,Vector3? authoredGrip=null,Quaternion? elbowFacing=null,bool estimateElbows=true)
         {
             int j=8+side*3;
             Transform shoulder=bones[6+side], arm=bones[j], elbow=bones[j+1], hand=bones[j+2];
@@ -336,6 +449,14 @@ namespace Rycia.ExtendedTracking
                 float gain=1-Mathf.Exp(-18*dt);
                 float lift=Mathf.Clamp((local.y+.22f)*11,-2,13);
                 float reach=Mathf.Clamp(local.z*10,-7,10);
+                if (estimateElbows && !tracker.HasValue && !shoulderMotion.HasValue)
+                {
+                    // Add protraction on a cross-body reach, easing into the
+                    // existing shoulder limits as the arm extends.
+                    float demand=Mathf.Clamp01(delta.magnitude/Mathf.Max(.01f,ArmLength(side)*factor));
+                    reach=Mathf.Clamp(reach+7*Mathf.Max(0,-sign*local.x)*demand,-7,12);
+                    lift=Mathf.Clamp(lift+4*Mathf.Max(0,local.y)*demand,-2,15);
+                }
                 if (shoulderMotion.HasValue)
                 {
                     var movement=Quaternion.Inverse(facing)*shoulderMotion.Value;
@@ -351,6 +472,7 @@ namespace Rycia.ExtendedTracking
             if (axis.sqrMagnitude<.5f)
             {
                 hand.rotation=rotation;
+                ResetElbow(side);
                 return;
             }
             // Carry the T-pose hinge around the shoulder. Projecting one
@@ -418,6 +540,18 @@ namespace Rycia.ExtendedTracking
             elbowAngle[side]=Mathf.MoveTowards(elbowAngle[side],
                 Mathf.Lerp(elbowAngle[side],desired,1-Mathf.Exp(-35*dt)),420*dt);
             var pole=Quaternion.AngleAxis(elbowAngle[side],axis)*reference;
+            if(estimateElbows)
+            {
+                var inverse=Quaternion.Inverse(facing);
+                // Use the hand's longitudinal axis, never the blade or the
+                // grip offset, which includes palm thickness and controller trim.
+                var directionHint=palm[side].sqrMagnitude>1e-8f ? palm[side].normalized : handAxis[side];
+                var fingers=inverse*(rotation*directionHint);
+                var bend=elbows[side].Resolve(sign,localAxis,(wrist-arm.position).magnitude,l,r,
+                    inverse*(arm.position-shoulderCenter),Width,fingers,inverse*pole,tracker.HasValue,dt);
+                pole=facing*bend;
+            }
+            else ResetElbow(side);
             Solve(arm,elbow,hand,wrist,rotation,l,r,pole,1.2f);
             if (lowerBack[side].sqrMagnitude<.5f) return;
 

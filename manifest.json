@@ -1,15 +1,14 @@
 {
   "id": "CustomAvatarExtendedTrackerSupport",
   "name": "CustomAvatar Extended Tracker Support",
-  "version": "2026.1229.4",
-  "gameVersion": "1.43.0",
+  "version": "2026.1230.1",
+  "gameVersion": "1.37.1",
   "author": "Rycia",
-  "description": "Calibrate independent OpenXR body trackers in the Avatars Tracking tab with mirror feedback.",
+  "description": "Calibrate body trackers or use estimated elbows and standing legs in the Avatars Tracking tab.",
   "dependsOn": {
-    "BeatSaberMarkupLanguage": "^1.12.0",
+    "BeatSaberMarkupLanguage": "^1.11.4",
     "BSIPA": "^4.3.0",
-    "CustomAvatar": "^5.4.13",
-    "OpenXRTrackerProfiles": "^1.0.0",
+    "CustomAvatar": "^5.4.1",
     "FinalIK": "^1.9.0"
   },
   "links": {

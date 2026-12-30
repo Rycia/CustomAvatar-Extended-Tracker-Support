@@ -14,6 +14,9 @@
   <increment-setting text="Eye height trim (cm)" value="HeightCm" min="-20" max="20" increment="0.5" apply-on-change="true" />
   <increment-setting text="Arm length (cm)" value="ArmCm" min="-15" max="15" increment="0.5" apply-on-change="true" />
   <increment-setting text="Legs / inverse torso (cm)" value="LegCm" min="-15" max="15" increment="0.5" apply-on-change="true" />
+  <toggle-setting text="Emulated elbows" value="EmulatedElbows" apply-on-change="true" hover-hint="Estimate untracked elbows from torso and hand motion. Turn off for the previous bend behavior." />
+  <toggle-setting text="Emulated legs" value="EmulatedLegs" apply-on-change="true" hover-hint="Plant the feet, squat and turn using headset motion when no lower-body trackers are active." />
+  <slider-setting text="Hip shift (%)" value="HipShift" min="0" max="100" increment="1" show-buttons="true" apply-on-change="true" hover-hint="Tilt the hips toward the supporting leg during emulated weight shifts. Zero keeps the pelvis level." />
   <slider-setting text="Shoulder motion (%)" value="ShoulderStrength" min="0" max="100" increment="1" show-buttons="true" apply-on-change="true" />
   <toggle-setting text="Mirror points" value="Markers" apply-on-change="true" />
   <toggle-setting text="Extra tracking" value="Enabled" apply-on-change="true" />

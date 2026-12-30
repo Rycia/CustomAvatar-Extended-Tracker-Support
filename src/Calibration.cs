@@ -6,8 +6,8 @@ namespace Rycia.ExtendedTracking
     [Serializable]
     public sealed class Options
     {
-        public bool fbt = true, shoulders = true;
-        public float shoulderStrength=25;
+        public bool fbt = true, shoulders = true, emulatedElbows = true, emulatedLegs = true;
+        public float shoulderStrength=25, hipShift=50;
         public int style;
         public string[] mapping=new string[15];
         public float armCm, legCm, heightCm;
